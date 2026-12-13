@@ -16,7 +16,7 @@ services:
     networks: [monitoring-net]
     labels:
       - traefik.enable=true
-      - traefik.http.routers.flightwatch.rule=Host(`flightwatch.homelab.local`)
+      - traefik.http.routers.flightwatch.rule=Host(`flightwatch.homelab.home.arpa`)
       - traefik.http.routers.flightwatch.entrypoints=web   # match your other LAN-only services (HA, grafana use web, not websecure)
       - traefik.http.services.flightwatch.loadbalancer.server.port=8000
 
