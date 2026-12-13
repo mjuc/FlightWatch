@@ -10,14 +10,14 @@ NOTIFY_COOLDOWN_H = 12
 
 
 def send_email(subject, body):
-    """Plug in your existing protonmail-api-client pattern here.
-
-    Kept as one seam so the rest of the code never touches email specifics.
-    """
-    from protonmail_api_client import Client  # adjust import to your setup
-
-    client = Client(os.environ["PROTON_USERNAME"], os.environ["PROTON_PASSWORD"])
-    client.send_mail(os.environ["NOTIFY_TO"], subject, body)  # adjust to actual API
+    from protonmail import ProtonMail
+    email=ProtonMail()
+    email.login(os.environ["PROTON_USERNAME"], os.environ["PROTON_PASSWORD"])
+    msg=email.create_message(recipients=os.environ["NOTIFY_TO"],
+        subject=subject,
+        body=body
+    )
+    sent=email.send_message(msg)
 
 
 def main():
@@ -25,26 +25,26 @@ def main():
         cur.execute("""
             WITH latest AS (
                 SELECT DISTINCT ON (watch_id)
-                       watch_id, price, depart_date, outbound_flight, fetched_at
+                    watch_id, price, depart_date, outbound_flight, fetched_at
                 FROM flightwatch.prices
                 WHERE depart_date = (
                     SELECT MIN(p2.depart_date) FROM flightwatch.prices p2
                     WHERE p2.watch_id = flightwatch.prices.watch_id
-                      AND p2.price = (
-                          SELECT MIN(p3.price) FROM flightwatch.prices p3
-                          WHERE p3.watch_id = flightwatch.prices.watch_id
+                    AND p2.price = (
+                        SELECT MIN(p3.price) FROM flightwatch.prices p3
+                        WHERE p3.watch_id = flightwatch.prices.watch_id
                             AND p3.fetched_at > now() - interval '1 day')
                 ) OR depart_date IS NULL
                 ORDER BY watch_id, fetched_at DESC
             )
             SELECT w.id, w.origin, w.destination, w.target_price, w.currency,
-                   w.last_notified_at, l.price, l.depart_date,
-                   l.outbound_flight
+                w.last_notified_at, l.price, l.depart_date,
+                l.outbound_flight
             FROM flightwatch.watches w
             JOIN latest l ON l.watch_id = w.id
             WHERE w.active
-              AND w.target_price IS NOT NULL
-              AND l.price <= w.target_price
+            AND w.target_price IS NOT NULL
+            AND l.price <= w.target_price
         """)
         cols = [c.name for c in cur.description]
         rows = [dict(zip(cols, r)) for r in cur.fetchall()]
@@ -56,7 +56,7 @@ def main():
             if not cooled_down:
                 continue
             subject = (f"✈️ {r['origin']}→{r['destination']} "
-                       f"{r['depart_date'] or ''}: {r['price']}{r['currency']}")
+                    f"{r['depart_date'] or ''}: {r['price']}{r['currency']}")
             body = (f"{r['origin']} → {r['destination']}\n"
                     f"Date: {r['depart_date'] or 'flexible'}\n"
                     f"Price: {r['price']} {r['currency']} "
