@@ -5,7 +5,7 @@ services:
     command: sleep infinity
     env_file: .env
     restart: unless-stopped
-    networks: [backend]
+    networks: [monitoring-net]
 
   web:
     build: .
