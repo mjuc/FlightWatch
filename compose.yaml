@@ -13,7 +13,7 @@ services:
     command: uvicorn webapp:app --host 0.0.0.0 --port 8000
     env_file: .env
     restart: unless-stopped
-    networks: [traefik, backend]
+    networks: [monitoring-net, backend]
     labels:
       - traefik.enable=true
       - traefik.http.routers.flightwatch.rule=Host(`flightwatch.local`)   # adjust
