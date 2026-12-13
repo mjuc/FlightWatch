@@ -1,0 +1,54 @@
+"""Shared connection handling and schema bootstrap."""
+import os
+
+import psycopg
+
+SCHEMA = """
+CREATE SCHEMA IF NOT EXISTS flightwatch;
+
+CREATE TABLE IF NOT EXISTS flightwatch.watches (
+    id SERIAL PRIMARY KEY,
+    origin CHAR(3) NOT NULL,
+    destination CHAR(3) NOT NULL,
+    depart_date DATE,                -- NULL = flexible: scan next FIXED_WINDOW_DAYS
+    return_date DATE,                -- NULL = one-way
+    target_price DECIMAL(8,2),
+    currency CHAR(3) DEFAULT 'EUR',
+    source TEXT DEFAULT 'google',
+    active BOOLEAN DEFAULT TRUE,
+    last_notified_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS flightwatch.prices (
+    id BIGSERIAL PRIMARY KEY,
+    watch_id INT NOT NULL REFERENCES flightwatch.watches(id) ON DELETE CASCADE,
+    price DECIMAL(8,2) NOT NULL,
+    depart_date DATE,
+    outbound_flight TEXT,
+    fetched_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_prices_watch_time
+    ON flightwatch.prices (watch_id, fetched_at DESC);
+"""
+
+
+def connect():
+    return psycopg.connect(
+        host=os.environ["POSTGRES_HOST"],
+        port=int(os.environ.get("POSTGRES_PORT", 5432)),
+        dbname=os.environ["POSTGRES_DB"],
+        user=os.environ["POSTGRES_USER"],
+        password=os.environ["POSTGRES_PASSWORD"],
+    )
+
+
+def init_db():
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute(SCHEMA)
+
+
+if __name__ == "__main__":
+    init_db()
+    print("schema ready")

@@ -1,0 +1,41 @@
+services:
+  worker:
+    build: .
+    container_name: flightwatch-worker
+    command: sleep infinity
+    env_file: .env
+    restart: unless-stopped
+    networks: [backend]
+
+  web:
+    build: .
+    container_name: flightwatch-web
+    command: uvicorn webapp:app --host 0.0.0.0 --port 8000
+    env_file: .env
+    restart: unless-stopped
+    networks: [traefik, backend]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.flightwatch.rule=Host(`flightwatch.local`)   # adjust
+      - traefik.http.services.flightwatch.loadbalancer.server.port=8000
+
+  ofelia:
+    image: mcuadros/ofelia:latest
+    restart: unless-stopped
+    depends_on: [worker]
+    command: daemon --docker
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      # fetch: 07:30 daily | notify: 08:00 daily
+      - ofelia.job-exec.fetch.schedule=0 30 7 * * *
+      - ofelia.job-exec.fetch.container=flightwatch-worker
+      - ofelia.job-exec.fetch.command=python fetcher.py
+      - ofelia.job-exec.notify.schedule=0 0 8 * * *
+      - ofelia.job-exec.notify.container=flightwatch-worker
+      - ofelia.job-exec.notify.command=python notifier.py
+
+networks:
+  monitoring-net:
+    external: true        # must match the network name in your main compose
+  backend:

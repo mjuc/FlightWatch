@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ watch.origin }} → {{ watch.destination }}</h1>
+<p><a href="/">← back</a></p>
+<table>
+    <tbody>
+    <tr><th>Fetched</th><th>Depart</th><th>Price</th><th>Flight</th></tr>
+    {% for p in prices %}
+    <tr>
+        <td>{{ p.fetched_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td>{{ p.depart_date }}</td>
+        <td>{{ p.price }}</td>
+        <td>{{ p.outbound_flight }}</td>
+    </tr>
+    </tbody>
+{% endfor %}
+</table>
+{% endblock %}

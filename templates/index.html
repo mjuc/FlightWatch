@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>FlightWatch</h1>
+<table>
+    <tbody>
+    <tr>
+        <th>Route</th><th>Dates</th><th>Target</th><th>Last price</th>
+        <th>Samples</th><th>Source</th><th></th>
+    </tr>
+    {% for w in watches %}
+    <tr>
+        <td><a href="/watches/{{ w.id }}">{{ w.origin }} → {{ w.destination }}</a></td>
+        <td>{{ w.depart_date or 'flexible' }}{% if w.return_date %} → {{ w.return_date }}{% endif %}</td>
+        <td>{{ w.target_price or '—' }} {{ w.currency }}</td>
+        <td>{{ w.last_price or '—' }}</td>
+        <td>{{ w.samples }}</td>
+        <td>{{ w.source }}</td>
+        <td>
+        <form class="inline" method="post" action="/watches/{{ w.id }}/delete">
+            <button type="submit">del</button>
+        </form>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Add watch</h2>
+<form method="post" action="/watches">
+    <input name="origin" type="text" placeholder="PRG" size="5" required>
+    <input name="destination" type="text" placeholder="BCN" size="5" required>
+    <input name="depart_date" type="date"> depart (empty = flexible)
+    <input name="return_date" type="date"> return (empty = one-way)
+    <input name="target_price" type="number" step="0.01" placeholder="target price">
+    <select name="currency"><option>EUR</option><option>USD</option><option>CZK</option></select>
+    <select name="source"><option value="google">google</option><option value="ryanair">ryanair</option></select>
+    <button type="submit">save</button>
+</form>
+{% endblock %}
