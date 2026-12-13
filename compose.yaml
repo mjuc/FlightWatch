@@ -37,5 +37,5 @@ services:
 
 networks:
   monitoring-net:
-    external: true        # must match the network name in your main compose
-  backend:
+    external: true
+    name: homelab_monitoring-net        # must match the network name in your main compose
