@@ -16,40 +16,24 @@ SCAN_DELAY = float(os.environ.get("SCAN_DELAY_SEC", 3))
 FIXED_WINDOW = int(os.environ.get("FIXED_WINDOW_DAYS", 14))
 
 
-# ---------- source: google ----------
-
 def fetch_google(origin, dest, d, return_date=None):
-    """Return (price:int, itinerary:str) or None if no result.
+    """Via fli CLI — calls Google's GetShoppingResults RPC directly."""
+    import json
+    import subprocess
 
-    API per current fast-flights: create_query + FlightQuery;
-    round-trip = two FlightQuery legs in the query.
-    """
-    from fast_flights import FlightQuery, Passengers, create_query, get_flights
-
-    legs = [FlightQuery(date=d.isoformat(), from_airport=origin, to_airport=dest)]
-    trip = "one-way"
-    if return_date:
-        legs.append(FlightQuery(date=return_date.isoformat(),
-                                from_airport=dest, to_airport=origin))
-        trip = "round-trip"
-
-    query = create_query(
-        flights=legs,
-        trip=trip,
-        seat="economy",
-        passengers=Passengers(adults=1),
-    )
-    result = get_flights(query)
-    priced = [(int(getattr(f, "price", 0)), f) for f in result.flights
-            if getattr(f, "price", None)]
+    cmd = ["fli", "flights", origin, dest, d.isoformat(), "--format", "json"]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+    if out.returncode != 0:
+        raise RuntimeError(f"fli failed: {out.stderr.strip()[:200]}")
+    data = json.loads(out.stdout)
+    flights = data.get("flights", [])
+    if not flights:
+        return None   # NB: fli also returns empty on throttle — see caveat
+    priced = [f for f in flights if f.get("price")]
     if not priced:
         return None
-    price, flight = min(priced, key=lambda x: x[0])
-    itinerary = (f"{getattr(flight, 'airline', '?')} "
-                f"{getattr(flight, 'departure', '')}-"
-                f"{getattr(flight, 'arrival', '')} "
-                f"({getattr(flight, 'duration', '')})")
-    return price, itinerary
+    best = min(priced, key=lambda f: f["price"])
+    return int(best["price"]), json.dumps(best)[:200]  # TODO: prettier itinerary from schema check
 
 
 # ---------- source: ryanair ----------
