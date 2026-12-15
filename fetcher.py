@@ -21,31 +21,34 @@ FIXED_WINDOW = int(os.environ.get("FIXED_WINDOW_DAYS", 14))
 def fetch_google(origin, dest, d, return_date=None):
     """Return (price:int, itinerary:str) or None if no result.
 
-    NOTE: verify FlightData kwargs against your installed fast-flights
-    version — the round-trip signature has changed between releases.
+    API per current fast-flights: create_query + FlightQuery;
+    round-trip = two FlightQuery legs in the query.
     """
-    from fast_flights import FlightData, Passengers, get_flights
+    from fast_flights import FlightQuery, Passengers, create_query, get_flights
 
-    fd = [FlightData(date=d.isoformat(), from_airport=origin, to_airport=dest)]
+    legs = [FlightQuery(date=d.isoformat(), from_airport=origin, to_airport=dest)]
     trip = "one-way"
     if return_date:
-        fd[0].return_date = return_date.isoformat()  # check: may need kwarg in ctor
+        legs.append(FlightQuery(date=return_date.isoformat(),
+                                from_airport=dest, to_airport=origin))
         trip = "round-trip"
 
-    result = get_flights(
-        flight_data=fd,
+    query = create_query(
+        flights=legs,
         trip=trip,
         seat="economy",
         passengers=Passengers(adults=1),
-        fetch_mode="fallback",
     )
-    flights = getattr(result, "flights", [])
-    priced = [(int(getattr(f, "price", 0)), f) for f in flights if getattr(f, "price", None)]
+    result = get_flights(query)
+    priced = [(int(getattr(f, "price", 0)), f) for f in result.flights
+            if getattr(f, "price", None)]
     if not priced:
         return None
     price, flight = min(priced, key=lambda x: x[0])
-    itinerary = f"{getattr(flight, 'name', '?')} {getattr(flight, 'departure', '')}-" \
-                f"{getattr(flight, 'arrival', '')} ({getattr(flight, 'duration', '')})"
+    itinerary = (f"{getattr(flight, 'airline', '?')} "
+                f"{getattr(flight, 'departure', '')}-"
+                f"{getattr(flight, 'arrival', '')} "
+                f"({getattr(flight, 'duration', '')})")
     return price, itinerary
 
 
