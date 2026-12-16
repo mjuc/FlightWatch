@@ -62,9 +62,44 @@ def fetch_ryanair(origin, dest, d):
             return fare["price"]["value"], itinerary
     return None
 
+# ---------- source: wizz ----------
 
-FETCHERS = {"google": fetch_google, "ryanair": fetch_ryanair}
+def fetch_wizz(origin, dest, d, currency="PLN", return_date=None):
+    """Cheapest Wizz fare for one day via flywizz SDK (be.wizzair.com timetableV2).
 
+    VERIFY BEFORE TRUSTING: param/method names below follow flywizz's README
+    (get_timetable -> search/timetableV2). Run the interactive probe from the
+    README first and adjust names/fields to whatever it actually returns.
+    Wizz ignores our currency — quotes in departure-country currency.
+    """
+    from flywizz import WizzAir  # VERIFY import path & class name
+
+    client = WizzAir()  # VERIFY: may need country/locale args, see SDK docs
+    tt = client.get_timetable(params={
+        "departureStation": origin,
+        "arrivalStation": dest,
+        "fromDate": d.isoformat(),
+        "toDate": d.isoformat(),
+    })
+    # VERIFY the returned structure: expect per-day entries with price + flight
+    days = getattr(tt, "days", None) or tt.get("days", []) if hasattr(tt, "get") else []
+    priced = []
+    for day in days:
+        p = getattr(day, "price", None) or (day.get("price") if hasattr(day, "get") else None)
+        amt = getattr(p, "amount", None) or (p.get("amount") if hasattr(p, "get") else None)
+        if amt:
+            priced.append(float(amt))
+    if not priced:
+        return None
+    # VERIFY currency field; WAW departures come back in PLN already
+    cur = getattr(tt, "currency", "PLN")
+    return int(min(priced)), f"Wizz {origin}-{dest} ({cur})"
+
+FETCHERS = {
+    "ryanair": fetch_ryanair,
+    "wizz": fetch_wizz,
+    "google": fetch_google,
+}
 
 def scan_dates(watch):
     """Yield concrete departure dates for a watch (fixed date or flexible window)."""

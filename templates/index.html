@@ -4,8 +4,8 @@
 <table>
     <tbody>
     <tr>
-        <th>Route</th><th>Dates</th><th>Target</th><th>Last price</th>
-        <th>Samples</th><th>Source</th><th></th>
+        <th>Trasa</th><th>Terminy</th><th>Cel ceny</th><th>Ostatnia cena</th>
+        <th>Pomiary</th><th>Źródło</th><th></th>
     </tr>
     {% for w in watches %}
     <tr>
@@ -17,7 +17,7 @@
         <td>{{ w.source }}</td>
         <td>
         <form class="inline" method="post" action="/watches/{{ w.id }}/delete">
-            <button type="submit">del</button>
+            <button type="submit">usuń</button>
         </form>
         </td>
     </tr>
@@ -34,6 +34,6 @@
     <input name="target_price" type="number" step="0.01" placeholder="target price">
     <select name="currency"><option>EUR</option><option>USD</option><option>CZK</option></select>
     <select name="source"><option value="google">google</option><option value="ryanair">ryanair</option></select>
-    <button type="submit">save</button>
+    <button type="submit">zapisz</button>
 </form>
 {% endblock %}
