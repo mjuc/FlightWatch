@@ -1,9 +1,3 @@
-# Fetch current fares for all active watches and store them.
-
-# Sources:
-#   - google : fast-flights lib (Google Flights protobuf endpoint, no browser)
-#   - ryanair: unofficial public JSON endpoint, no key needed
-
 import os
 import time
 from datetime import date, timedelta
@@ -16,39 +10,20 @@ SCAN_DELAY = float(os.environ.get("SCAN_DELAY_SEC", 3))
 FIXED_WINDOW = int(os.environ.get("FIXED_WINDOW_DAYS", 14))
 
 
-def fetch_google(origin, dest, d, return_date=None):
-    """Via fli CLI — calls Google's GetShoppingResults RPC directly."""
-    import json
-    import subprocess
-
-    cmd = ["fli", "flights", origin, dest, d.isoformat(), "--format", "json"]
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-    if out.returncode != 0:
-        raise RuntimeError(f"fli failed: {out.stderr.strip()[:200]}")
-    data = json.loads(out.stdout)
-    flights = data.get("flights", [])
-    if not flights:
-        return None   # NB: fli also returns empty on throttle — see caveat
-    priced = [f for f in flights if f.get("price")]
-    if not priced:
-        return None
-    best = min(priced, key=lambda f: f["price"])
-    return int(best["price"]), json.dumps(best)[:200]  # TODO: prettier itinerary from schema check
-
-
 # ---------- source: ryanair ----------
 
-def fetch_ryanair(origin, dest, d):
+def fetch_ryanair(origin, dest, d, currency="PLN", return_date=None):
     """Cheapest one-way fare for that day via Ryanair's public JSON endpoint.
 
-    Undocumented but stable for years. Extend with easyJet etc. as needed.
+    Undocumented but stable for years. Currency selectable (PLN works).
     """
     import json
     import urllib.request
 
     url = (
         f"https://services-api.ryanair.com/farfnd/v4/oneWayFares/"
-        f"{origin}/{dest}/cheapestPerDay?outboundMonthOfDate={d.isoformat()}&currency=EUR"
+        f"{origin}/{dest}/cheapestPerDay?outboundMonthOfDate={d.isoformat()}"
+        f"&currency={currency}"
     )
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=15) as resp:
@@ -61,6 +36,7 @@ def fetch_ryanair(origin, dest, d):
                         f"{flight.get('time', ['', ''])[-1]}")
             return fare["price"]["value"], itinerary
     return None
+
 
 # ---------- source: wizz ----------
 
@@ -95,11 +71,39 @@ def fetch_wizz(origin, dest, d, currency="PLN", return_date=None):
     cur = getattr(tt, "currency", "PLN")
     return int(min(priced)), f"Wizz {origin}-{dest} ({cur})"
 
+
+# ---------- source: google ----------
+
+def fetch_google(origin, dest, d, currency="PLN", return_date=None):
+    """Via fli CLI — calls Google's GetShoppingResults RPC directly.
+
+    NOTE 2026-12: server IP is currently bot-checked ("Verifying..."), so this
+    fails. Kept for retry after cooldown.
+    """
+    import json
+    import subprocess
+
+    cmd = ["fli", "flights", origin, dest, d.isoformat(), "--format", "json"]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+    if out.returncode != 0:
+        raise RuntimeError(f"fli failed: {out.stderr.strip()[:200]}")
+    data = json.loads(out.stdout)
+    flights = data.get("flights", [])
+    if not flights:
+        return None   # NB: fli also returns empty on throttle
+    priced = [f for f in flights if f.get("price")]
+    if not priced:
+        return None
+    best = min(priced, key=lambda f: f["price"])
+    return int(best["price"]), json.dumps(best)[:200]  # TODO: prettier itinerary
+
+
 FETCHERS = {
     "ryanair": fetch_ryanair,
     "wizz": fetch_wizz,
     "google": fetch_google,
 }
+
 
 def scan_dates(watch):
     """Yield concrete departure dates for a watch (fixed date or flexible window)."""
@@ -116,14 +120,11 @@ def scan_dates(watch):
 def main():
     init_db()
     fetched = 0
-    with psycopg.connect(host=os.environ["POSTGRES_HOST"],
-                        port=int(os.environ.get("POSTGRES_PORT", 5432)),
-                        dbname=os.environ["POSTGRES_DB"],
-                        user=os.environ["POSTGRES_USER"],
-                        password=os.environ["POSTGRES_PASSWORD"]) as conn, \
-            conn.cursor() as cur:
+    from db import connect
+    with connect() as conn, conn.cursor() as cur:
         cur.execute("""
-            SELECT id, origin, destination, depart_date, return_date, source
+            SELECT id, origin, destination, depart_date, return_date,
+                source, currency
             FROM flightwatch.watches WHERE active
         """)
         cols = [c.name for c in cur.description]
@@ -133,7 +134,8 @@ def main():
             for d in scan_dates(watch):
                 try:
                     res = fn(watch["origin"], watch["destination"], d,
-                            watch["return_date"])
+                            currency=watch["currency"] or "PLN",
+                            return_date=watch["return_date"])
                 except Exception as exc:
                     print(f"[warn] watch {watch['id']} {d}: {exc}")
                     continue
@@ -141,9 +143,9 @@ def main():
                     price, itinerary = res
                     cur.execute("""
                         INSERT INTO flightwatch.prices
-                            (watch_id, price, depart_date, outbound_flight)
-                        VALUES (%s, %s, %s, %s)
-                    """, (watch["id"], price, d, itinerary))
+                            (watch_id, price, currency, depart_date, outbound_flight)
+                        VALUES (%s, %s, %s, %s, %s)
+                    """, (watch["id"], price, watch["currency"] or "PLN", d, itinerary))
                     fetched += 1
                 time.sleep(SCAN_DELAY)
     print(f"fetched {fetched} price points")
