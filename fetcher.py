@@ -57,8 +57,8 @@ def fetch_ryanair(origin, dest, d):
         if fare.get("day", "").startswith(d.isoformat()) and fare.get("price"):
             flight = fare.get("flight", {})
             itinerary = (f"Ryanair {flight.get('flightNumber', '')} "
-                         f"{flight.get('time', ['', ''])[0]}-"
-                         f"{flight.get('time', ['', ''])[-1]}")
+                        f"{flight.get('time', ['', ''])[0]}-"
+                        f"{flight.get('time', ['', ''])[-1]}")
             return fare["price"]["value"], itinerary
     return None
 
@@ -82,10 +82,10 @@ def main():
     init_db()
     fetched = 0
     with psycopg.connect(host=os.environ["POSTGRES_HOST"],
-                          port=int(os.environ.get("POSTGRES_PORT", 5432)),
-                          dbname=os.environ["POSTGRES_DB"],
-                          user=os.environ["POSTGRES_USER"],
-                          password=os.environ["POSTGRES_PASSWORD"]) as conn, \
+                        port=int(os.environ.get("POSTGRES_PORT", 5432)),
+                        dbname=os.environ["POSTGRES_DB"],
+                        user=os.environ["POSTGRES_USER"],
+                        password=os.environ["POSTGRES_PASSWORD"]) as conn, \
             conn.cursor() as cur:
         cur.execute("""
             SELECT id, origin, destination, depart_date, return_date, source
@@ -98,7 +98,7 @@ def main():
             for d in scan_dates(watch):
                 try:
                     res = fn(watch["origin"], watch["destination"], d,
-                             watch["return_date"])
+                            watch["return_date"])
                 except Exception as exc:
                     print(f"[warn] watch {watch['id']} {d}: {exc}")
                     continue
