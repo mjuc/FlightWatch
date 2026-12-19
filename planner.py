@@ -35,6 +35,7 @@ def scan(origins, destination, month, duration, source, use_cache=True):
                 return row[0]
 
         options = []
+        skipped = []
         ret_month = next_month(month)
         for origin in origins:
             try:
