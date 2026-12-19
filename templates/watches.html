@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Obserwacje</h1>
+<table>
+    <tbody>
+    <tr>
+    <th>Trasa</th><th>Terminy</th><th>Cel ceny</th><th>Ostatnia cena</th>
+    <th>Pomiary</th><th>Źródło</th><th></th>
+    </tr>
+    {% for w in watches %}
+    <tr>
+    <td><a href="/watches/{{ w.id }}">{{ w.origin }} → {{ w.destination }}</a></td>
+    <td>{{ w.depart_date or 'elastycznie' }}{% if w.return_date %} → {{ w.return_date }}{% endif %}</td>
+    <td>{{ w.target_price or '—' }} {{ w.currency }}</td>
+    <td>{{ w.last_price or '—' }}</td>
+    <td>{{ w.samples }}</td>
+    <td>{{ w.source }}</td>
+    <td>
+        <form class="inline" method="post" action="/watches/{{ w.id }}/delete">
+        <button type="submit">usuń</button>
+        </form>
+    </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Dodaj obserwację</h2>
+<form method="post" action="/watches">
+    <input name="origin" placeholder="WAW" type="text" size="5" required>
+    <input name="destination" placeholder="BUD" type="text" size="5" required>
+    <input name="depart_date" type="date"> wylot (puste = elastycznie)
+    <input name="return_date" type="date"> powrót (puste = w jedną stronę)
+    <input name="target_price" type="number" step="0.01" placeholder="cena docelowa">
+    <select name="currency"><option selected>PLN</option><option>EUR</option><option>CZK</option></select>
+    <select name="source">
+        <option value="ryanair" selected>Ryanair</option>
+        <option value="wizz">Wizz Air</option>
+    </select>
+    <button type="submit">zapisz</button>
+</form>
+{% endblock %}
