@@ -37,10 +37,15 @@ def scan(origins, destination, month, duration, source, use_cache=True):
         options = []
         ret_month = next_month(month)
         for origin in origins:
-            out_map = month_fares(source, origin, destination, month)
-            ret_map = month_fares(source, destination, origin, ret_month)
-            # also same-month returns for early-month departures
-            ret_map |= month_fares(source, destination, origin, month)
+            try:
+                out_map = month_fares(source, origin, destination, month)
+                ret_map = month_fares(source, destination, origin, ret_month)
+                ret_map |= month_fares(source, destination, origin, month)
+            except Exception as exc:      # Wizz: ValidationError InvalidMarket = route not served
+                print(f"[skip] {origin}->{destination}: {exc}")
+                skipped.append(origin)
+                continue
+
             for d in month_days(month):
                 if d not in out_map:
                     continue
