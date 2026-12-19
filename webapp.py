@@ -17,8 +17,8 @@ def startup():
 
 
 @app.get("/")
-def root():
-    return RedirectResponse("/watches")
+def home(request: Request):
+    return templates.TemplateResponse(request, "home.html", {})
 
 
 # ---------------- watches (existing, unchanged behaviour) ----------------

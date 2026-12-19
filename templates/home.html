@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>FlightWatch</h1>
+<div style="display:flex; gap:1rem; margin-top:1.5rem;">
+    <a href="/watches" style="flex:1; padding:1.5rem; border:1px solid #ccc; border-radius:6px; text-decoration:none; color:inherit;">
+        <h2>Obserwacje</h2>
+        <p>Zarządzaj obserwowanymi trasami i sprawdzaj historię cen.</p>
+    </a>
+    <a href="/planner" style="flex:1; padding:1.5rem; border:1px solid #ccc; border-radius:6px; text-decoration:none; color:inherit;">
+        <h2>Planer podróży</h2>
+        <p>Znajdź najtańsze terminy w miesiącu dla wybranych lotnisk.</p>
+    </a>
+</div>
+{% endblock %}
