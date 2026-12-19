@@ -1,4 +1,3 @@
-"""Shared connection handling and schema bootstrap."""
 import os
 
 import psycopg
@@ -10,11 +9,11 @@ CREATE TABLE IF NOT EXISTS flightwatch.watches (
     id SERIAL PRIMARY KEY,
     origin CHAR(3) NOT NULL,
     destination CHAR(3) NOT NULL,
-    depart_date DATE,                -- NULL = flexible: scan next FIXED_WINDOW_DAYS
-    return_date DATE,                -- NULL = one-way
+    depart_date DATE,
+    return_date DATE,
     target_price DECIMAL(8,2),
-    currency CHAR(3) DEFAULT 'EUR',
-    source TEXT DEFAULT 'google',
+    currency CHAR(3) DEFAULT 'PLN',
+    source TEXT DEFAULT 'ryanair',
     active BOOLEAN DEFAULT TRUE,
     last_notified_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT now()
@@ -24,6 +23,7 @@ CREATE TABLE IF NOT EXISTS flightwatch.prices (
     id BIGSERIAL PRIMARY KEY,
     watch_id INT NOT NULL REFERENCES flightwatch.watches(id) ON DELETE CASCADE,
     price DECIMAL(8,2) NOT NULL,
+    currency CHAR(3) DEFAULT 'PLN',
     depart_date DATE,
     outbound_flight TEXT,
     fetched_at TIMESTAMPTZ DEFAULT now()
@@ -31,6 +31,18 @@ CREATE TABLE IF NOT EXISTS flightwatch.prices (
 
 CREATE INDEX IF NOT EXISTS idx_prices_watch_time
     ON flightwatch.prices (watch_id, fetched_at DESC);
+
+-- cached planner scans (raw option list as JSON)
+CREATE TABLE IF NOT EXISTS flightwatch.planner_scans (
+    id SERIAL PRIMARY KEY,
+    origins TEXT NOT NULL,          -- normalised "GND,WAW"
+    destination CHAR(3) NOT NULL,
+    month CHAR(7) NOT NULL,          -- "YYYY-MM"
+    duration_days INT NOT NULL,
+    source TEXT NOT NULL,
+    results JSONB NOT NULL,
+    scanned_at TIMESTAMPTZ DEFAULT now()
+);
 """
 
 

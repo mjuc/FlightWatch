@@ -1,11 +1,11 @@
 from datetime import date
 
-import psycopg
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from db import connect, init_db
+from planner import scan
 
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
@@ -17,7 +17,14 @@ def startup():
 
 
 @app.get("/")
-def index(request: Request):
+def root():
+    return RedirectResponse("/watches")
+
+
+# ---------------- watches (existing, unchanged behaviour) ----------------
+
+@app.get("/watches")
+def watches(request: Request):
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             SELECT w.*, l.price AS last_price, l.fetched_at AS last_fetch,
@@ -33,7 +40,7 @@ def index(request: Request):
         """)
         cols = [c.name for c in cur.description]
         watches = [dict(zip(cols, r)) for r in cur.fetchall()]
-    return templates.TemplateResponse(request, "index.html", {"watches": watches})
+    return templates.TemplateResponse(request, "watches.html", {"watches": watches})
 
 
 @app.post("/watches")
@@ -43,8 +50,8 @@ def add_watch(
     depart_date: date | None = Form(None),
     return_date: date | None = Form(None),
     target_price: float | None = Form(None),
-    currency: str = Form("EUR"),
-    source: str = Form("google"),
+    currency: str = Form("PLN"),
+    source: str = Form("ryanair"),
 ):
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
@@ -55,14 +62,14 @@ def add_watch(
                     %s, %s, %s)
         """, (origin.upper(), destination.upper(), depart_date, return_date,
             target_price, currency, source))
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse("/watches", status_code=303)
 
 
 @app.post("/watches/{watch_id}/delete")
 def delete_watch(watch_id: int):
     with connect() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM flightwatch.watches WHERE id = %s", (watch_id,))
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse("/watches", status_code=303)
 
 
 @app.get("/watches/{watch_id}")
@@ -72,12 +79,60 @@ def history(request: Request, watch_id: int):
         cols = [c.name for c in cur.description]
         watch = dict(zip(cols, cur.fetchone()))
         cur.execute("""
-            SELECT price, depart_date, outbound_flight, fetched_at
+            SELECT price, currency, depart_date, outbound_flight, fetched_at
             FROM flightwatch.prices WHERE watch_id = %s
             ORDER BY fetched_at DESC LIMIT 200
         """, (watch_id,))
         cols = [c.name for c in cur.description]
         prices = [dict(zip(cols, r)) for r in cur.fetchall()]
     return templates.TemplateResponse(
-        request, "history.html",
-        {"watch": watch, "prices": prices})
+        request, "history.html", {"watch": watch, "prices": prices})
+
+
+# ---------------- planner (new sub-app) ----------------
+
+@app.get("/planner")
+def planner_form(request: Request):
+    from datetime import date as _date
+    today = _date.today()
+    default_month = f"{today.year + (today.month == 12):04d}-{today.month % 12 + 1:02d}"
+    return templates.TemplateResponse(request, "planner.html",
+                                    {"default_month": default_month})
+
+
+@app.post("/planner/scan")
+def planner_scan(
+    request: Request,
+    month: str = Form(...),
+    duration: int = Form(3),
+    origins: str = Form(...),
+    destination: str = Form(...),
+    source: str = Form("ryanair"),
+):
+    origin_list = [o.strip().upper() for o in origins.replace(" ", ",").split(",") if o.strip()]
+    dest = destination.strip().upper()
+    options = scan(origin_list, dest, month, duration, source)
+    return templates.TemplateResponse(request, "planner_results.html", {
+        "options": options, "month": month, "duration": duration,
+        "origins": ",".join(origin_list), "destination": dest,
+        "source": source,
+    })
+
+
+@app.post("/planner/watch")
+def planner_watch(
+    origin: str = Form(...),
+    destination: str = Form(...),
+    depart_date: date = Form(...),
+    return_date: date = Form(...),
+    target_price: float = Form(...),
+    source: str = Form("ryanair"),
+):
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("""
+            INSERT INTO flightwatch.watches
+                (origin, destination, depart_date, return_date,
+                target_price, currency, source)
+            VALUES (%s, %s, %s, %s, %s, 'PLN', %s)
+        """, (origin, destination, depart_date, return_date, target_price, source))
+    return RedirectResponse("/watches", status_code=303)

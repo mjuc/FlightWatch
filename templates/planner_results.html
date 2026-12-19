@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Wyniki: {{ origins }} → {{ destination }}, {{ month }} ({{ duration }} dni)</h1>
+<p><a href="/planner">← nowe wyszukiwanie</a> · Źródło: {{ source }}</p>
+{% if options %}
+<table>
+    <tr><th>Wylot z</th><th>Data wylotu</th><th>Powrót</th>
+    <th>Tam</th><th>Powrót</th><th>Razem</th><th>Cena docelowa</th></tr>
+    {% for o in options %}
+        <tr>
+        <td>{{ o.origin }}</td><td>{{ o.depart }}</td><td>{{ o.return }}</td>
+        <td>{{ o.out_price }}</td><td>{{ o.ret_price }}</td>
+        <td><strong>{{ o.total }} PLN</strong></td>
+        <td>
+        <form class="inline" method="post" action="/planner/watch">
+            <input type="hidden" name="origin" value="{{ o.origin }}">
+            <input type="hidden" name="destination" value="{{ o.destination }}">
+            <input type="hidden" name="depart_date" value="{{ o.depart }}">
+            <input type="hidden" name="return_date" value="{{ o.return }}">
+            <input type="hidden" name="source" value="{{ source }}">
+            <input type="number" name="target_price" step="0.01" value="{{ o.total }}">
+            <button type="submit">obserwuj</button>
+        </form>
+        </td>
+        </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>Brak wyników dla podanych kryteriów.</p>
+{% endif %}
+{% endblock %}

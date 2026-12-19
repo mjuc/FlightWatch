@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Planer podróży</h1>
+<form method="post" action="/planner/scan">
+    <label>Miesiąc: <input type="month" name="month" value="{{ default_month }}" required></label>
+    <label>Długość (dni): <input type="number" name="duration" value="3" min="1" max="30" ></label><br>
+    <label>Lotniska wylotu: <input name="origins" placeholder="GND,WAW" type="text" required size="20"></label>
+    <label>Cel: <input name="destination" placeholder="BCN" type="text" size="5" required></label>
+    <select name="source">
+        <option value="ryanair" selected>Ryanair</option>
+        <option value="wizz">Wizz Air</option>
+    </select>
+    <button type="submit">szukaj</button>
+</form>
+{% endblock %}
