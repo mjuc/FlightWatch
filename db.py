@@ -43,6 +43,53 @@ CREATE TABLE IF NOT EXISTS flightwatch.planner_scans (
     results JSONB NOT NULL,
     scanned_at TIMESTAMPTZ DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS flightwatch.month_watches (
+    id SERIAL PRIMARY KEY,
+    origins TEXT NOT NULL,             -- "GDN,WAW"
+    destinations TEXT NOT NULL,        -- "BCN,ALC"
+    month CHAR(7) NOT NULL,            -- "YYYY-MM"
+    duration_days INT NOT NULL DEFAULT 3,
+    weekend_only BOOLEAN DEFAULT FALSE,
+    target_price DECIMAL(8,2) NOT NULL,
+    currency CHAR(3) DEFAULT 'PLN',
+    active BOOLEAN DEFAULT TRUE,
+    last_notified_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- latest scan snapshot per watch (replaced each scan)
+CREATE TABLE IF NOT EXISTS flightwatch.month_watch_results (
+    id BIGSERIAL PRIMARY KEY,
+    watch_id INT NOT NULL REFERENCES flightwatch.month_watches(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    origin CHAR(3) NOT NULL,
+    origin_return CHAR(3),             -- NULL = one-way
+    destination CHAR(3) NOT NULL,
+    depart_date DATE NOT NULL,
+    return_date DATE,
+    total DECIMAL(8,2) NOT NULL,
+    currency CHAR(3) DEFAULT 'PLN',
+    itinerary TEXT,
+    scanned_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- what was already emailed (dedupe)
+CREATE TABLE IF NOT EXISTS flightwatch.month_watch_alerts (
+    id BIGSERIAL PRIMARY KEY,
+    watch_id INT NOT NULL REFERENCES flightwatch.month_watches(id) ON DELETE CASCADE,
+    origin CHAR(3) NOT NULL,
+    origin_return CHAR(3),
+    destination CHAR(3) NOT NULL,
+    depart_date DATE NOT NULL,
+    return_date DATE,
+    total DECIMAL(8,2) NOT NULL,
+    alerted_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_month_alerts
+    ON flightwatch.month_watch_alerts
+    (watch_id, origin, COALESCE(origin_return, origin), destination,
+    depart_date, COALESCE(return_date, DATE '1900-01-01'));
 """
 
 

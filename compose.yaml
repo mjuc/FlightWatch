@@ -35,6 +35,9 @@ services:
       - ofelia.job-exec.notify.schedule=0 0 8 * * *
       - ofelia.job-exec.notify.container=flightwatch-worker
       - ofelia.job-exec.notify.command=python notifier.py
+      - ofelia.job-exec.monthwatch.schedule=0 15 9 * * *
+      - ofelia.job-exec.monthwatch.container=flightwatch-worker
+      - ofelia.job-exec.monthwatch.command=python monthwatcher.py
 
 networks:
   monitoring-net:

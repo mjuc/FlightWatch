@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ watch.origins }} → {{ watch.destinations }} · {{ watch.month }} ({{ watch.duration_days }} dni)</h1>
+<p><a href="/month">← wróć</a> · Cel: {{ watch.target_price }} {{ watch.currency }}
+{% if watch.weekend_only %}· tylko weekend{% endif %}</p>
+{% if options %}
+<table>
+    <tr><th>Źródło</th><th>Wylot</th><th>Powrót</th><th>Cel</th><th>Razem</th><th>Lot</th></tr>
+    {% for o in options %}
+    <tr {% if o.total <= watch.target_price %}style="background:#e8f5e9"{% endif %}>
+        <td>{{ o.source }}</td>
+        <td>{{ o.origin }} {{ o.depart_date }}</td>
+        <td>{% if o.return_date %}{{ o.origin_return }} {{ o.return_date }}{% else %}—{% endif %}</td>
+        <td>{{ o.destination }}</td>
+        <td><strong>{{ o.total }} {{ o.currency }}</strong></td>
+        <td>{{ o.itinerary }}</td>
+        </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>Brak wyników — uruchom skan: <code>docker exec flightwatch-worker python monthwatcher.py</code></p>
+{% endif %}
+{% endblock %}

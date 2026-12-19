@@ -136,3 +136,64 @@ def planner_watch(
             VALUES (%s, %s, %s, %s, %s, 'PLN', %s)
         """, (origin, destination, depart_date, return_date, target_price, source))
     return RedirectResponse("/watches", status_code=303)
+
+# ---------------- month watch (new) ----------------
+
+@app.get("/month")
+def month_list(request: Request):
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("""
+            SELECT mw.*, COUNT(r.id) AS option_count,
+                MIN(r.total) AS min_total
+            FROM flightwatch.month_watches mw
+            LEFT JOIN flightwatch.month_watch_results r ON r.watch_id = mw.id
+            GROUP BY mw.id ORDER BY mw.id
+        """)
+        cols = [c.name for c in cur.description]
+        watches = [dict(zip(cols, r)) for r in cur.fetchall()]
+    return templates.TemplateResponse(request, "month.html", {"watches": watches})
+
+
+@app.post("/month")
+def month_add(
+    origins: str = Form(...),
+    destinations: str = Form(...),
+    month: str = Form(...),
+    duration_days: int = Form(3),
+    target_price: float = Form(...),
+    weekend_only: bool = Form(False),
+    currency: str = Form("PLN"),
+):
+    norm = lambda s: ",".join(x.strip().upper() for x in s.split(",") if x.strip())
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("""
+            INSERT INTO flightwatch.month_watches
+                (origins, destinations, month, duration_days, weekend_only,
+                target_price, currency)
+            VALUES (%s,%s,%s,%s,%s,%s,%s)
+        """, (norm(origins), norm(destinations), month, duration_days,
+            weekend_only, target_price, currency))
+    return RedirectResponse("/month", status_code=303)
+
+
+@app.post("/month/{watch_id}/delete")
+def month_delete(watch_id: int):
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM flightwatch.month_watches WHERE id=%s", (watch_id,))
+    return RedirectResponse("/month", status_code=303)
+
+
+@app.get("/month/{watch_id}")
+def month_results(request: Request, watch_id: int):
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT * FROM flightwatch.month_watches WHERE id=%s", (watch_id,))
+        cols = [c.name for c in cur.description]
+        watch = dict(zip(cols, cur.fetchone()))
+        cur.execute("""
+            SELECT * FROM flightwatch.month_watch_results
+            WHERE watch_id=%s ORDER BY total LIMIT 300
+        """, (watch_id,))
+        cols = [c.name for c in cur.description]
+        options = [dict(zip(cols, r)) for r in cur.fetchall()]
+    return templates.TemplateResponse(request, "month_results.html",
+                                    {"watch": watch, "options": options})

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Obserwacje miesięczne</h1>
+<table>
+    <tbody>
+    <tr><th>Trasy</th><th>Miesiąc</th><th>Dni</th><th>Weekend</th>
+    <th>Cel</th><th>Ofert</th><th>Min</th><th></th></tr>
+    {% for w in watches %}
+    <tr>
+        <td><a href="/month/{{ w.id }}">{{ w.origins }} → {{ w.destinations }}</a></td>
+        <td>{{ w.month }}</td><td>{{ w.duration_days }}</td>
+        <td>{{ 'tak' if w.weekend_only else '—' }}</td>
+        <td>{{ w.target_price }} {{ w.currency }}</td>
+        <td>{{ w.option_count }}</td><td>{{ w.min_total or '—' }}</td>
+        <td><form class="inline" method="post" action="/month/{{ w.id }}/delete">
+        <button type="submit">usuń</button></form></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Dodaj obserwację miesięczną</h2>
+<form method="post" action="/month">
+    <input name="origins" type="text" placeholder="GDN,WAW" required> →
+    <input name="destinations" type="text" placeholder="BCN,ALC" required><br>
+    <input type="month" name="month" required>
+    <input type="number" name="duration_days" value="3" min="1" max="30" style="width:4rem"> dni
+    <input type="number" step="0.01" name="target_price" placeholder="cel PLN" required>
+    <label><input type="checkbox" name="weekend_only" value="true"> tylko weekend</label>
+    <button type="submit">zapisz</button>
+</form>
+{% endblock %}
