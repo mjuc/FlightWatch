@@ -36,28 +36,31 @@ def _ryanair_month(origin, dest, month, currency="PLN"):
 # ---------- wizz ----------
 
 def _wizz_month(origin, dest, month):
-    """Whole-month Wizz timetable via flywizz SDK.
+    """Whole-month Wizz timetable via flywizz SDK (timetableV2)."""
+    from calendar import monthrange
+    from datetime import datetime
 
-    VERIFY: import path, class name, param names and response fields
-    against the SDK's README + one interactive probe before trusting.
-    Wizz ignores currency — quotes in departure-country currency.
-    """
-    from flywizz import WizzAir  # VERIFY
+    from flywizz import TimetableSearch, WizzAir
 
     y, m = map(int, month.split("-"))
-    first = date(y, m, 1)
-    last = (date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1))
-    client = WizzAir()  # VERIFY constructor args
-    tt = client.get_timetable(params={
-        "departureStation": origin,
-        "arrivalStation": dest,
-        "fromDate": first.isoformat(),
-        "toDate": last.isoformat(),
-    })
+    first = datetime(y, m, 1)
+    last = datetime(y, m, monthrange(y, m)[1])
+
+    client = WizzAir()
+    days = client.get_timetable(TimetableSearch(
+        origin=origin,
+        destination=dest,
+        date_from=first,
+        date_to=last,
+    ))
     out = {}
-    # VERIFY structure — assume per-day entries with price.amount
-    for day in (getattr(tt, "days", None) or []):
-        pass
+    for day in days:
+        if day.price is None:          # day without a priced flight
+            continue
+        d = day.departure_date.date()
+        times = "-".join(x.departure.strftime("%H:%M")
+                        for x in day.departures[:2])
+        out[d] = (float(day.price.amount), f"Wizz {times}")
     return out
 
 
