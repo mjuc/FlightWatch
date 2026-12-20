@@ -7,6 +7,7 @@ from notifier import send_email
 
 SOURCES = ("ryanair", "wizz")
 WEEKEND_DEPART = {4, 5}     # Fri, Sat  (one-way trips)
+WEEKEND_RETURN = {5, 6}     # Sat, Sun  (short-hop trips, <=2 days)
 WEEKEND_DAYS = {5, 6}       # Sat, Sun  (Python weekday(): Mon=0)
 
 
@@ -16,11 +17,16 @@ def next_month(month):
 
 
 def weekend_ok(d, rd):
-    """Weekend trip: at least one interior day (not departure, not return)
+    """Weekend trip = at least one interior day (neither departure nor return)
     falls on Sat or Sun.
-    dur=3 -> FRI-SUN, SAT-MON
-    dur=4 -> THU-SUN, FRI-MON, SAT-TUE
+      dur=3 -> FRI-SUN, SAT-MON
+      dur=4 -> THU-SUN, FRI-MON, SAT-TUE
+      dur=5 -> WED-SUN, THU-MON, FRI-TUE, SAT-WED
+    Short hops (<=2 days) have no interior day, so they keep the old rule:
+    departs Fri/Sat or returns Sat/Sun (FRI-SAT, SAT-SUN).
     """
+    if (rd - d).days < 3:
+        return d.weekday() in WEEKEND_DEPART or rd.weekday() in WEEKEND_RETURN
     day = d + timedelta(days=1)
     while day < rd:
         if day.weekday() in WEEKEND_DAYS:
@@ -73,9 +79,8 @@ def scan_watch(w, cur):
                     for o2, rm in ret_maps.items():
                         if rd not in rm:
                             continue
-                        if w.get("weekdays") or w["weekend_only"]:
-                            if not trip_ok(d, rd, days_filter):
-                                continue
+                        if w["weekend_only"] and not weekend_ok(d, rd):
+                            continue
                         rp, r_itin = rm[rd]
                         options.append(dict(
                             source=source, origin=o, origin_return=o2,
@@ -90,7 +95,7 @@ def main():
     total_new = 0
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT id, origins, destinations, month, duration_days, "
-                    "weekend_only, weekdays, target_price, currency FROM flightwatch.month_watches "
+                    "weekend_only, target_price, currency FROM flightwatch.month_watches "
                     "WHERE active")
         cols = [c.name for c in cur.description]
         watches = [dict(zip(cols, r)) for r in cur.fetchall()]

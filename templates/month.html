@@ -9,7 +9,7 @@
     <tr>
         <td><a href="/month/{{ w.id }}">{{ w.origins }} → {{ w.destinations }}</a></td>
         <td>{{ w.month }}</td><td>{{ w.duration_days }}</td>
-        <td>{{ w.weekdays or ('5,6,7' if w.weekend_only else '—') }}</td>
+        <td>{{ 'tak' if w.weekend_only else '—' }}</td>
         <td>{{ w.target_price }} {{ w.currency }}</td>
         <td>{{ w.option_count }}</td><td>{{ w.min_total or '—' }}</td>
         <td><form class="inline" method="post" action="/month/{{ w.id }}/delete">
@@ -26,14 +26,7 @@
     <input type="month" name="month" required>
     <input type="number" name="duration_days" value="3" min="1" max="30" style="width:4rem"> dni
     <input type="number" step="0.01" name="target_price" placeholder="cel PLN" required>
-    <label><input type="checkbox" name="weekdays" value="1"> pon</label>
-    <label><input type="checkbox" name="weekdays" value="2"> wt</label>
-    <label><input type="checkbox" name="weekdays" value="3"> śr</label>
-    <label><input type="checkbox" name="weekdays" value="4"> czw</label>
-    <label><input type="checkbox" name="weekdays" value="5" checked> pt</label>
-    <label><input type="checkbox" name="weekdays" value="6" checked> sob</label>
-    <label><input type="checkbox" name="weekdays" value="7" checked> ndz</label>
-    <small>wylot lub powrót w wybranym dniu; odznacz wszystkie = dowolny dzień</small>
+    <label><input type="checkbox" name="weekend_only" value="true"> weekend</label>
     <button type="submit">zapisz</button>
 </form>
 {% endblock %}
