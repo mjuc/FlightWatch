@@ -1,4 +1,5 @@
 import calendar
+import time
 from datetime import date, timedelta
 
 from db import connect, init_db
@@ -9,6 +10,36 @@ SOURCES = ("ryanair", "wizz")
 WEEKEND_DEPART = {4, 5}     # Fri, Sat  (one-way trips)
 WEEKEND_RETURN = {5, 6}     # Sat, Sun  (short-hop trips, <=2 days)
 WEEKEND_DAYS = {5, 6}       # Sat, Sun  (Python weekday(): Mon=0)
+
+WIZZ_PAUSE_S = 0.4          # small pause between Wizz calls (avoid 503)
+RETRIES = 2
+
+
+def cached_month_fares(cache, source, origin, dest, month):
+    """Memoised month_fares() for the duration of one scan.
+
+    The origin x destination loop asks for the same (source, route, month)
+    several times; caching cuts the number of Wizz/Ryanair calls (and the
+    risk of Wizz 503 rate limiting) by roughly x4.
+    """
+    key = (source, origin, dest, month)
+    if key in cache:
+        return cache[key]
+    if source == "wizz":
+        time.sleep(WIZZ_PAUSE_S)
+    last_exc = None
+    for attempt in range(RETRIES + 1):
+        try:
+            cache[key] = month_fares(source, origin, dest, month)
+            return cache[key]
+        except Exception as exc:
+            last_exc = exc
+            if "503" in str(exc) and attempt < RETRIES:
+                time.sleep(2 ** attempt)      # 1s, 2s backoff
+                continue
+            break
+    cache[key] = {}
+    raise last_exc
 
 
 def next_month(month):
@@ -44,19 +75,22 @@ def scan_watch(w, cur):
     dur = w["duration_days"]
 
     options = []
+    cache = {}
     for source in SOURCES:
         for o in origins:
             for dest in dests:
                 try:
-                    out_map = month_fares(source, o, dest, w["month"])
+                    out_map = cached_month_fares(cache, source, o, dest, w["month"])
                 except Exception as exc:
                     print(f"[skip] {source} {o}->{dest}: {exc}")
+                    continue
+                if not out_map:
                     continue
                 ret_maps = {}
                 for o2 in origins:
                     try:
-                        rm = month_fares(source, dest, o2, ret_month)
-                        rm |= month_fares(source, dest, o2, w["month"])
+                        rm = cached_month_fares(cache, source, dest, o2, ret_month)
+                        rm = rm | cached_month_fares(cache, source, dest, o2, w["month"])
                     except Exception as exc:
                         print(f"[skip] {source} {dest}->{o2}: {exc}")
                         rm = {}
@@ -146,13 +180,24 @@ def main():
                         f"{len(new)} ofert ≤ {w['target_price']} {w['currency']}")
                 body = (f"Znaleziono {len(new)} nowych ofert poniżej progu:\n\n"
                         + "\n".join(lines))
-                send_email(subject, body)
+                # Commit scan results + alert rows BEFORE trying to send mail,
+                # so a mail failure can never roll back the scan data.
+                conn.commit()
+                try:
+                    send_email(subject, body)
+                except Exception as exc:
+                    print(f"  [mail error] {exc}")
+                    print(f"  kept {len(options)} options, {len(new)} alerts saved for next run")
+                    total_new += len(new)
+                    continue
                 cur.execute("UPDATE flightwatch.month_watches SET last_notified_at=now() "
                             "WHERE id=%s", (w["id"],))
+                conn.commit()
                 total_new += len(new)
                 print(f"  sent mail: {len(new)} new options")
             else:
                 print(f"  {len(options)} options, none new below target")
+            conn.commit()
 
     print(f"done, {total_new} new alerts")
 

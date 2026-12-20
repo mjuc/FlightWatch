@@ -62,7 +62,11 @@ def main():
                     f"Price: {r['price']} {r['currency']} "
                     f"(target {r['target_price']})\n"
                     f"Best flight: {r['outbound_flight'] or 'n/a'}\n")
-            send_email(subject, body)
+            try:
+                send_email(subject, body)
+            except Exception as exc:
+                print(f"[mail error] watch {r['id']}: {exc}")
+                continue
             cur.execute("UPDATE flightwatch.watches SET last_notified_at = now() WHERE id = %s",
                         (r["id"],))
             print(f"notified watch {r['id']}: {r['price']}")
