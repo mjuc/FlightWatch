@@ -19,9 +19,9 @@ def next_month(month):
 def weekend_ok(d, rd):
     """Weekend trip = at least one interior day (neither departure nor return)
     falls on Sat or Sun.
-      dur=3 -> FRI-SUN, SAT-MON
-      dur=4 -> THU-SUN, FRI-MON, SAT-TUE
-      dur=5 -> WED-SUN, THU-MON, FRI-TUE, SAT-WED
+    dur=3 -> FRI-SUN, SAT-MON
+    dur=4 -> THU-SUN, FRI-MON, SAT-TUE
+    dur=5 -> WED-SUN, THU-MON, FRI-TUE, SAT-WED
     Short hops (<=2 days) have no interior day, so they keep the old rule:
     departs Fri/Sat or returns Sat/Sun (FRI-SAT, SAT-SUN).
     """
