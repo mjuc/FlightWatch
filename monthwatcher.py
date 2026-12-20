@@ -6,19 +6,32 @@ from sources import month_fares
 from notifier import send_email
 
 SOURCES = ("ryanair", "wizz")
-WEEKEND_DEPART = {4, 5}     # Fri, Sat
-WEEKEND_RETURN = {5, 6}     # Sat, Sun
+
+# ISO weekday: 1=Mon ... 7=Sun
+LEGACY_WEEKEND = {5, 6, 7}   # Fri, Sat, Sun (old weekend_only rule)
+
+
+def parse_weekdays(raw, weekend_only):
+    """CSV of 1..7 -> set of ints; falls back to the legacy Fri-Sun rule."""
+    if raw:
+        days = {int(x) for x in str(raw).split(",") if x.strip().isdigit()}
+        return {d for d in days if 1 <= d <= 7}
+    return LEGACY_WEEKEND if weekend_only else None
+
+
+def day_ok(d, days):
+    """None = no day filter (all days allowed)."""
+    return days is None or d.isoweekday() in days
+
+
+def trip_ok(depart, ret, days):
+    """Departs or returns on one of the selected days."""
+    return day_ok(depart, days) or (ret is not None and day_ok(ret, days))
 
 
 def next_month(month):
     y, m = map(int, month.split("-"))
     return f"{y + (m == 12):04d}-{m % 12 + 1:02d}"
-
-
-def weekend_ok(d, rd):
-    """Journey counts as 'over the weekend': departs Fri/Sat or returns Sat/Sun.
-    Adjust this single predicate if you want a different definition."""
-    return d.weekday() in WEEKEND_DEPART or rd.weekday() in WEEKEND_RETURN
 
 
 def scan_watch(w, cur):
@@ -28,6 +41,7 @@ def scan_watch(w, cur):
     days = [date(y, m, dd) for dd in range(1, calendar.monthrange(y, m)[1] + 1)]
     ret_month = next_month(w["month"])
     dur = w["duration_days"]
+    days_filter = parse_weekdays(w.get("weekdays"), w["weekend_only"])
 
     options = []
     for source in SOURCES:
@@ -55,7 +69,7 @@ def scan_watch(w, cur):
                     rd = d + timedelta(days=dur)
 
                     # one-way
-                    if not w["weekend_only"] or d.weekday() in WEEKEND_DEPART:
+                    if day_ok(d, days_filter):
                         options.append(dict(
                             source=source, origin=o, origin_return=None,
                             destination=dest, depart=d, return_=None,
@@ -65,8 +79,9 @@ def scan_watch(w, cur):
                     for o2, rm in ret_maps.items():
                         if rd not in rm:
                             continue
-                        if w["weekend_only"] and not weekend_ok(d, rd):
-                            continue
+                        if w.get("weekdays") or w["weekend_only"]:
+                            if not trip_ok(d, rd, days_filter):
+                                continue
                         rp, r_itin = rm[rd]
                         options.append(dict(
                             source=source, origin=o, origin_return=o2,
@@ -81,7 +96,7 @@ def main():
     total_new = 0
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT id, origins, destinations, month, duration_days, "
-                    "weekend_only, target_price, currency FROM flightwatch.month_watches "
+                    "weekend_only, weekdays, target_price, currency FROM flightwatch.month_watches "
                     "WHERE active")
         cols = [c.name for c in cur.description]
         watches = [dict(zip(cols, r)) for r in cur.fetchall()]

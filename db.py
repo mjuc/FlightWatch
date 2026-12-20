@@ -90,6 +90,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_month_alerts
     ON flightwatch.month_watch_alerts
     (watch_id, origin, COALESCE(origin_return, origin), destination,
     depart_date, COALESCE(return_date, DATE '1900-01-01'));
+
+-- day-of-week flexibility for month watches: CSV of ISO weekdays "1".."7"
+-- (1=Mon..7=Sun) that count as weekend-ish; empty/NULL + weekend_only=true
+-- keeps the legacy Fri-Sun rule. Trip qualifies if it DEPARTS or RETURNS
+-- on a selected day.
+ALTER TABLE flightwatch.month_watches
+    ADD COLUMN IF NOT EXISTS weekdays TEXT;
 """
 
 

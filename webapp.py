@@ -162,17 +162,22 @@ def month_add(
     duration_days: int = Form(3),
     target_price: float = Form(...),
     weekend_only: bool = Form(False),
+    weekdays: str = Form(""),
     currency: str = Form("PLN"),
 ):
     norm = lambda s: ",".join(x.strip().upper() for x in s.split(",") if x.strip())
+    wd = ",".join(sorted({x for x in weekdays.split(",") if x.strip().isdigit()
+                          and 1 <= int(x) <= 7}))
+    if weekend_only and not wd:
+        wd = "5,6,7"   # legacy Fri-Sun rule
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             INSERT INTO flightwatch.month_watches
                 (origins, destinations, month, duration_days, weekend_only,
-                target_price, currency)
-            VALUES (%s,%s,%s,%s,%s,%s,%s)
+                weekdays, target_price, currency)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
         """, (norm(origins), norm(destinations), month, duration_days,
-            weekend_only, target_price, currency))
+            bool(wd), wd or None, target_price, currency))
     return RedirectResponse("/month", status_code=303)
 
 
