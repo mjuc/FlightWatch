@@ -4,6 +4,7 @@
 <p><a href="/planner">← nowe wyszukiwanie</a> · Źródło: {{ source }}</p>
 {% if options %}
 <table>
+    <tbody>
     <tr><th>Wylot z</th><th>Data wylotu</th><th>Powrót</th>
     <th>Tam</th><th>Powrót</th><th>Razem</th><th>Cena docelowa</th></tr>
     {% for o in options %}
@@ -24,6 +25,7 @@
         </td>
         </tr>
     {% endfor %}
+    </tbody>
 </table>
 {% else %}
 <p>Brak wyników dla podanych kryteriów.</p>
