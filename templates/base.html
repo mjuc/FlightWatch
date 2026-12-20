@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pl">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,26 @@
         th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #ddd; }
         form.inline { display: inline; }
         input, select { padding: .25rem; }
+        nav { margin-bottom: 1rem; }
+
+        /* airport picker */
+        .ap { position: relative; display: inline-block; min-width: 18rem; vertical-align: middle; }
+        .ap .ap-search { width: 100%; box-sizing: border-box; }
+        .ap .ap-chips { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .25rem; }
+        .ap .ap-chip { background: #e8e8ef; border-radius: 3px; padding: .1rem .35rem; font-size: .9rem; }
+        .ap .ap-chip button { border: 0; background: none; cursor: pointer; padding: 0 0 0 .3rem; font-size: .9rem; }
+        .ap .ap-menu { position: absolute; z-index: 100; left: 0; right: 0; top: 100%;
+                    max-height: 16rem; overflow-y: auto; background: #fff;
+                    border: 1px solid #bbb; border-top: 0; box-shadow: 0 2px 6px rgba(0,0,0,.15);
+                    display: none; }
+        .ap .ap-menu.open { display: block; }
+        .ap .ap-item { padding: .3rem .5rem; cursor: pointer; }
+        .ap .ap-item.active, .ap .ap-item:hover { background: #eef; }
+        .ap .ap-label { display: block; }
+        .ap .ap-sub { font-size: .8rem; color: #666; }
+        .ap.ap-invalid .ap-search { outline: 2px solid #c33; }
     </style>
+    <script src="/static/airports.js" defer></script>
 </head>
 <body>
     <nav><a href="/">Start</a> <a href="/watches">Obserwacje</a> <a href="/planner">Planer podróży</a> <a href="/month">Miesiąc</a></nav>

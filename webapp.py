@@ -1,14 +1,36 @@
 from datetime import date
+from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from db import connect, init_db
+from monthnames import month_label, month_options, resolve_month
 from planner import scan
 
+BASE_DIR = Path(__file__).resolve().parent
+
 app = FastAPI()
-templates = Jinja2Templates(directory="templates")
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+
+def _globals(request):
+    return {"months": month_options(), "month_label": month_label}
+
+
+templates = Jinja2Templates(directory=BASE_DIR / "templates")
+templates.context_processors.append(_globals)
+
+
+def safe_month(value):
+    """Resolve a month picker value ('2', 'Luty', '2027-02') to 'YYYY-MM';
+    fall back to next month if unparseable."""
+    try:
+        return resolve_month(value)
+    except ValueError:
+        return month_options()[0]["value"]
 
 
 @app.on_event("startup")
@@ -93,11 +115,7 @@ def history(request: Request, watch_id: int):
 
 @app.get("/planner")
 def planner_form(request: Request):
-    from datetime import date as _date
-    today = _date.today()
-    default_month = f"{today.year + (today.month == 12):04d}-{today.month % 12 + 1:02d}"
-    return templates.TemplateResponse(request, "planner.html",
-                                    {"default_month": default_month})
+    return templates.TemplateResponse(request, "planner.html", {})
 
 
 @app.post("/planner/scan")
@@ -111,6 +129,7 @@ def planner_scan(
 ):
     origin_list = [o.strip().upper() for o in origins.replace(" ", ",").split(",") if o.strip()]
     dest = destination.strip().upper()
+    month = safe_month(month)
     options = scan(origin_list, dest, month, duration, source)
     return templates.TemplateResponse(request, "planner_results.html", {
         "options": options, "month": month, "duration": duration,
@@ -165,6 +184,7 @@ def month_add(
     currency: str = Form("PLN"),
 ):
     norm = lambda s: ",".join(x.strip().upper() for x in s.split(",") if x.strip())
+    month = safe_month(month)
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             INSERT INTO flightwatch.month_watches

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import month_select, airport_picker %}
 {% block content %}
 <h1>Obserwacje miesięczne</h1>
 <table>
@@ -21,9 +22,9 @@
 
 <h2>Dodaj obserwację miesięczną</h2>
 <form method="post" action="/month">
-    <input name="origins" type="text" placeholder="GDN,WAW" required> →
-    <input name="destinations" type="text" placeholder="BCN,ALC" required><br>
-    <input type="month" name="month" required>
+    {{ airport_picker("origins", multiple=true, placeholder="Lotniska wylotu, np. Gdańsk") }} →
+    {{ airport_picker("destinations", multiple=true, placeholder="Kierunki, np. Barcelona") }}<br>
+    {{ month_select("month", months) }}
     <input type="number" name="duration_days" value="3" min="1" max="30" style="width:4rem"> dni
     <input type="number" step="0.01" name="target_price" placeholder="cel PLN" required>
     <label><input type="checkbox" name="weekend_only" value="true"> weekend</label>

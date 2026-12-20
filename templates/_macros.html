@@ -1,0 +1,16 @@
+{% macro month_select(name, options, selected_value=None) -%}
+<select name="{{ name }}" required>
+    {% for m in options %}
+    <option value="{{ m.value }}" {% if m.value == selected_value %}selected{% endif %}>{{ m.label }}</option>
+    {% endfor %}
+</select>
+{%- endmacro %}
+
+{% macro airport_picker(name, multiple=false, placeholder="Szukaj lotniska…") -%}
+<div class="ap" data-ap data-multiple="{{ 'true' if multiple else 'false' }}">
+    <input type="hidden" name="{{ name }}" value="">
+    {% if multiple %}<div class="ap-chips"></div>{% endif %}
+    <input class="ap-search" type="text" autocomplete="off" placeholder="{{ placeholder }}">
+    <div class="ap-menu"></div>
+</div>
+{%- endmacro %}

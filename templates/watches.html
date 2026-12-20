@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import airport_picker %}
 {% block content %}
 <h1>Obserwacje</h1>
 <table>
@@ -27,8 +28,8 @@
 
 <h2>Dodaj obserwację</h2>
 <form method="post" action="/watches">
-    <input name="origin" placeholder="WAW" type="text" size="5" required>
-    <input name="destination" placeholder="BUD" type="text" size="5" required>
+    {{ airport_picker("origin", placeholder="Skąd, np. Warszawa") }}
+    {{ airport_picker("destination", placeholder="Dokąd, np. Budapeszt") }}
     <input name="depart_date" type="date"> wylot (puste = elastycznie)
     <input name="return_date" type="date"> powrót (puste = w jedną stronę)
     <input name="target_price" type="number" step="0.01" placeholder="cena docelowa">

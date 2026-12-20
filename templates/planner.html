@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% from "_macros.html" import month_select, airport_picker %}
 {% block content %}
 <h1>Planer podróży</h1>
 <form method="post" action="/planner/scan">
-    <label>Miesiąc: <input type="month" name="month" value="{{ default_month }}" required></label>
+    <label>Miesiąc: {{ month_select("month", months) }}</label>
     <label>Długość (dni): <input type="number" name="duration" value="3" min="1" max="30" ></label><br>
-    <label>Lotniska wylotu: <input name="origins" placeholder="GND,WAW" type="text" required size="20"></label>
-    <label>Cel: <input name="destination" placeholder="BCN" type="text" size="5" required></label>
+    <div>Lotniska wylotu: {{ airport_picker("origins", multiple=true, placeholder="np. Gdańsk, Warszawa") }}</div>
+    <div>Cel: {{ airport_picker("destination", multiple=false, placeholder="np. Barcelona") }}</div>
     <select name="source">
         <option value="ryanair" selected>Ryanair</option>
         <option value="wizz">Wizz Air</option>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Wyniki: {{ origins }} → {{ destination }}, {{ month }} ({{ duration }} dni)</h1>
+<h1>Wyniki: {{ origins }} → {{ destination }}, {{ month_label(month) }} ({{ duration }} dni)</h1>
 <p><a href="/planner">← nowe wyszukiwanie</a> · Źródło: {{ source }}</p>
 {% if options %}
 <table>
