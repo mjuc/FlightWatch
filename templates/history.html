@@ -7,8 +7,8 @@
     <tr><th>Zapisano</th><th>Wylot</th><th>Cena</th><th>Lot</th></tr>
     {% for p in prices %}
     <tr>
-        <td>{{ p.fetched_at.strftime('%Y-%m-%d %H:%M') }}</td>
-        <td>{{ p.depart_date }}</td>
+        <td>{{ p.fetched_at.strftime('%d-%m-%Y %H:%M') }}</td>
+        <td>{{ d(p.depart_date) }}</td>
         <td>{{ p.price }}</td>
         <td>{{ p.outbound_flight }}</td>
     </tr>

@@ -9,8 +9,8 @@
     {% for o in options %}
     <tr {% if o.total <= watch.target_price %}style="background:#e8f5e9"{% endif %}>
         <td>{{ o.source }}</td>
-        <td>{{ o.origin }} {{ o.depart_date }}</td>
-        <td>{% if o.return_date %}{{ o.origin_return }} {{ o.return_date }}{% else %}—{% endif %}</td>
+        <td>{{ o.origin }} {{ d(o.depart_date) }}</td>
+        <td>{% if o.return_date %}{{ o.origin_return }} {{ d(o.return_date) }}{% else %}—{% endif %}</td>
         <td>{{ o.destination }}</td>
         <td><strong>{{ o.total }} {{ o.currency }}</strong></td>
         <td>{{ o.itinerary }}</td>

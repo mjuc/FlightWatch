@@ -9,7 +9,7 @@
     <th>Tam</th><th>Powrót</th><th>Razem</th><th>Cena docelowa</th></tr>
     {% for o in options %}
         <tr>
-        <td>{{ o.origin }}</td><td>{{ o.depart }}</td><td>{{ o.return }}</td>
+        <td>{{ o.origin }}</td><td>{{ d(o.depart) }}</td><td>{{ d(o['return']) }}</td>
         <td>{{ o.out_price }}</td><td>{{ o.ret_price }}</td>
         <td><strong>{{ o.total }} PLN</strong></td>
         <td>

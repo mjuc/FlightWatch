@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
@@ -16,8 +16,21 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
+def datefmt(d):
+    """Frontend date format: DD-MM-YYYY."""
+    if isinstance(d, str):
+        try:
+            d = date.fromisoformat(d[:10])
+        except ValueError:
+            return d
+    try:
+        return d.strftime("%d-%m-%Y")
+    except AttributeError:
+        return d
+
+
 def _globals(request):
-    return {"months": month_options(), "month_label": month_label}
+    return {"months": month_options(), "month_label": month_label, "d": datefmt}
 
 
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
