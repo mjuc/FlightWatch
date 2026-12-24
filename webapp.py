@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, Form, Request
@@ -226,6 +226,14 @@ def month_delete(watch_id: int):
 
 @app.get("/month/{watch_id}")
 def month_results(request: Request, watch_id: int):
+    def recently_created(w):
+        """True if the watch was created in the last 10 minutes — used to
+        show 'scan in progress' instead of 'no results'."""
+        created = w.get("created_at")
+        if created is None:
+            return False
+        return (datetime.now(timezone.utc) - created).total_seconds() < 600
+
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT * FROM flightwatch.month_watches WHERE id=%s", (watch_id,))
         cols = [c.name for c in cur.description]
@@ -238,4 +246,4 @@ def month_results(request: Request, watch_id: int):
         options = [dict(zip(cols, r)) for r in cur.fetchall()]
     return templates.TemplateResponse(request, "month_results.html",
                                     {"watch": watch, "options": options,
-                                     "scanning": not options and _recently_created(watch)})
+                                    "scanning": not options and recently_created(watch)})

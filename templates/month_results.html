@@ -17,8 +17,10 @@
         </tr>
     {% endfor %}
 </table>
-{% else %}
-<p>Skan w toku… strona odświeży się automatycznie. Ręcznie: <code>docker exec flightwatch-worker python monthwatcher.py</code></p>
+{% elif scanning %}
+<p>Skan w toku… strona odświeży się automatycznie.</p>
 <meta http-equiv="refresh" content="10">
+{% else %}
+<p>Brak wyników. Ręczny skan: <code>docker exec flightwatch-worker python monthwatcher.py</code></p>
 {% endif %}
 {% endblock %}
