@@ -77,6 +77,22 @@ def scan_watch(w, cur):
 
     options = []
     cache = {}
+    return_cache = {}
+
+    def return_map(source, dest, o2):
+        """Fares dest->o2 for this month + next month (memoised per scan)."""
+        key = (source, dest, o2)
+        if key in return_cache:
+            return return_cache[key]
+        try:
+            rm = cached_month_fares(cache, source, dest, o2, ret_month)
+            rm = rm | cached_month_fares(cache, source, dest, o2, w["month"])
+        except Exception as exc:
+            print(f"[skip] {source} {dest}->{o2}: {exc}")
+            rm = {}
+        return_cache[key] = rm
+        return rm
+
     for source in SOURCES:
         for o in origins:
             for dest in dests:
@@ -87,15 +103,6 @@ def scan_watch(w, cur):
                     continue
                 if not out_map:
                     continue
-                ret_maps = {}
-                for o2 in origins:
-                    try:
-                        rm = cached_month_fares(cache, source, dest, o2, ret_month)
-                        rm = rm | cached_month_fares(cache, source, dest, o2, w["month"])
-                    except Exception as exc:
-                        print(f"[skip] {source} {dest}->{o2}: {exc}")
-                        rm = {}
-                    ret_maps[o2] = rm
 
                 for d in days:
                     if d not in out_map:
@@ -111,18 +118,23 @@ def scan_watch(w, cur):
                             destination=dest, depart=d, return_=None,
                             total=float(out_p), itinerary=out_itin))
 
-                    # round-trip: back to the same origin OR open-jaw to any other origin
-                    for o2, rm in ret_maps.items():
-                        if rd not in rm:
-                            continue
-                        if w["weekend_only"] and not weekend_ok(d, rd):
-                            continue
-                        rp, r_itin = rm[rd]
-                        options.append(dict(
-                            source=source, origin=o, origin_return=o2,
-                            destination=dest, depart=d, return_=rd,
-                            total=round(float(out_p) + float(rp), 2),
-                            itinerary=f"{out_itin} | {r_itin}"))
+                    # round-trip: return leg is searched on ALL sources, to the
+                    # same origin OR open-jaw to any other origin. Mixing airlines
+                    # is allowed; the carrier label then reads "out+return".
+                    for o2 in origins:
+                        for rsource in SOURCES:
+                            rm = return_map(rsource, dest, o2)
+                            if rd not in rm:
+                                continue
+                            if w["weekend_only"] and not weekend_ok(d, rd):
+                                continue
+                            rp, r_itin = rm[rd]
+                            carrier = source if rsource == source else f"{source}+{rsource}"
+                            options.append(dict(
+                                source=carrier, origin=o, origin_return=o2,
+                                destination=dest, depart=d, return_=rd,
+                                total=round(float(out_p) + float(rp), 2),
+                                itinerary=f"{out_itin} | {r_itin}"))
     return options
 
 
@@ -159,12 +171,12 @@ def main():
                 cur.execute("""
                     INSERT INTO flightwatch.month_watch_alerts
                         (watch_id, origin, origin_return, destination,
-                        depart_date, return_date, total)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s)
+                        depart_date, return_date, total, source)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT DO NOTHING
                     RETURNING id
                 """, (w["id"], o["origin"], o["origin_return"], o["destination"],
-                    o["depart"], o["return_"], o["total"]))
+                    o["depart"], o["return_"], o["total"], o["source"]))
                 if cur.fetchone():
                     new.append(o)
 

@@ -86,10 +86,16 @@ CREATE TABLE IF NOT EXISTS flightwatch.month_watch_alerts (
     alerted_at TIMESTAMPTZ DEFAULT now()
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS ux_month_alerts
+-- 2026-12-20: return leg may now be flown by another airline (carrier label
+-- "ryanair+wizz"); dedupe must distinguish those from same-airline combos.
+ALTER TABLE flightwatch.month_watch_alerts
+    ADD COLUMN IF NOT EXISTS source TEXT;
+DROP INDEX IF EXISTS flightwatch.ux_month_alerts;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_month_alerts2
     ON flightwatch.month_watch_alerts
     (watch_id, origin, COALESCE(origin_return, origin), destination,
-    depart_date, COALESCE(return_date, DATE '1900-01-01'));
+    depart_date, COALESCE(return_date, DATE '1900-01-01'),
+    COALESCE(source, ''));
 """
 
 
