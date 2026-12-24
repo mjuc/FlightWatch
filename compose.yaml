@@ -5,6 +5,8 @@ services:
     command: sleep infinity
     env_file: .env
     restart: unless-stopped
+    volumes:
+      - ./data:/app/data   # persists proton session pickle (see notifier.py)
     networks: [monitoring-net]
 
   web:

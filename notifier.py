@@ -1,4 +1,5 @@
 import os
+import traceback
 from datetime import datetime, timezone
 
 import psycopg
@@ -8,16 +9,69 @@ from db import connect
 # Re-notify if the price dropped further, or at most once per NOTIFY_COOLDOWN_H
 NOTIFY_COOLDOWN_H = 12
 
+SESSION_PATH = os.environ.get("PROTON_SESSION_PATH", "/app/data/proton_session.pickle")
+
+
+def _drop_session():
+    try:
+        os.remove(SESSION_PATH)
+    except OSError:
+        pass
+
+
+def _new_client(force_login=False):
+    """ProtonMail client with a persisted session.
+
+    Logging in with username/password on every message gets flagged by Proton
+    human-verification on server IPs, which surfaces as KeyError 'TokenType'
+    deep inside protonmail-api-client (fork response has no tokens). So:
+    load a saved session when possible, log in only when needed, and save the
+    session after a fresh login.
+    """
+    from protonmail import ProtonMail
+
+    if force_login:
+        _drop_session()
+    else:
+        try:
+            email = ProtonMail()
+            email.load_session(SESSION_PATH)
+            return email
+        except Exception as exc:
+            print(f"[mail] load_session failed ({exc!r}), doing full login")
+
+    email = ProtonMail()
+    email.login(os.environ["PROTON_USERNAME"], os.environ["PROTON_PASSWORD"])
+    try:
+        os.makedirs(os.path.dirname(SESSION_PATH), exist_ok=True)
+        email.save_session(SESSION_PATH)
+    except Exception as exc:
+        print(f"[mail] save_session failed ({exc!r})")
+    return email
+
 
 def send_email(subject, body):
-    from protonmail import ProtonMail
-    email=ProtonMail()
-    email.login(os.environ["PROTON_USERNAME"], os.environ["PROTON_PASSWORD"])
-    msg=email.create_message(recipients=os.environ["NOTIFY_TO"],
-        subject=subject,
-        body=body
-    )
-    sent=email.send_message(msg)
+    email = _new_client()
+    try:
+        msg = email.create_message(recipients=os.environ["NOTIFY_TO"],
+            subject=subject,
+            body=body
+        )
+        email.send_message(msg)
+    except Exception as exc:
+        # stale/corrupted session is the usual suspect: force one fresh login
+        # and retry; if that also fails, show the real traceback.
+        print(f"[mail] send failed ({exc!r}), retrying with fresh login")
+        email = _new_client(force_login=True)
+        try:
+            msg = email.create_message(recipients=os.environ["NOTIFY_TO"],
+                subject=subject,
+                body=body
+            )
+            email.send_message(msg)
+        except Exception:
+            traceback.print_exc()
+            raise
 
 
 def main():
