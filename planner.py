@@ -2,10 +2,12 @@ import json
 from calendar import monthrange
 from datetime import date, timedelta
 
+from currency import convert
 from db import connect
 from sources import month_fares
 
 CACHE_MINUTES = 60
+CURRENCY = "PLN"          # planner always displays PLN
 
 
 def month_days(month: str):
@@ -54,8 +56,10 @@ def scan(origins, destination, month, duration, source, use_cache=True):
                 rd = d + timedelta(days=max(duration - 1, 0))
                 if rd not in ret_map:
                     continue
-                out_price, out_itin = out_map[d]
-                ret_price, ret_itin = ret_map[rd]
+                out_price, out_itin, out_cur = out_map[d]
+                ret_price, ret_itin, ret_cur = ret_map[rd]
+                out_price = convert(out_price, out_cur, CURRENCY)
+                ret_price = convert(ret_price, ret_cur, CURRENCY)
                 options.append({
                     "origin": origin,
                     "destination": destination,

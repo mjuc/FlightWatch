@@ -29,7 +29,7 @@ def _ryanair_month(origin, dest, month, currency="PLN"):
         fl = fare.get("flight") or {}
         itin = (f"Ryanair {fl.get('flightNumber', '')} "
                 f"{fl.get('time', ['', ''])[0]}-{fl.get('time', ['', ''])[-1]}")
-        out[d] = (fare["price"]["value"], itin)
+        out[d] = (fare["price"]["value"], itin, currency)
     return out
 
 
@@ -60,7 +60,9 @@ def _wizz_month(origin, dest, month):
         d = day.departure_date.date()
         times = "-".join(x.departure.strftime("%H:%M")
                         for x in day.departures[:2])
-        out[d] = (float(day.price.amount), f"Wizz {times}")
+        # Wizz quotes in the departure station's currency, no server-side
+        # override — the currency travels with the price so it can be converted.
+        out[d] = (float(day.price.amount), f"Wizz {times}", day.price.currency)
     return out
 
 
@@ -77,13 +79,17 @@ def month_fares(source, origin, dest, month, currency="PLN"):
 
 
 def fetch_price(source, origin, dest, d, return_date=None, currency="PLN"):
-    """One-way or round-trip total price for given date(s)."""
+    """One-way or round-trip total price for given date(s), in `currency`."""
+    from currency import convert
+
     out = month_fares(source, origin, dest, d.isoformat()[:7], currency).get(d)
     if out is None:
         return None
+    out_p = convert(out[0], out[2], currency)
     if not return_date:
-        return out
+        return out_p, out[1]
     ret = month_fares(source, dest, origin, return_date.isoformat()[:7], currency).get(return_date)
     if ret is None:
         return None
-    return out[0] + ret[0], f"{out[1]} | {ret[1]}"
+    ret_p = convert(ret[0], ret[2], currency)
+    return round(out_p + ret_p, 2), f"{out[1]} | {ret[1]}"

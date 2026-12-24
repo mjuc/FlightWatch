@@ -96,6 +96,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_month_alerts2
     (watch_id, origin, COALESCE(origin_return, origin), destination,
     depart_date, COALESCE(return_date, DATE '1900-01-01'),
     COALESCE(source, ''));
+
+-- daily FX rates (Frankfurter -> NBP fallback), used to convert Wizz fares
+-- quoted in the departure station's currency to the watch currency.
+CREATE TABLE IF NOT EXISTS flightwatch.fx_rates (
+    base CHAR(3) NOT NULL,
+    quote CHAR(3) NOT NULL,
+    rate DOUBLE PRECISION NOT NULL,
+    fetched_on DATE NOT NULL DEFAULT CURRENT_DATE,
+    source TEXT,
+    PRIMARY KEY (base, quote, fetched_on)
+);
 """
 
 

@@ -2,6 +2,7 @@ import calendar
 import time
 from datetime import date, timedelta
 
+from currency import convert
 from db import connect, init_db
 from sources import month_fares
 from notifier import send_email
@@ -74,6 +75,7 @@ def scan_watch(w, cur):
     days = [date(y, m, dd) for dd in range(1, calendar.monthrange(y, m)[1] + 1)]
     ret_month = next_month(w["month"])
     dur = w["duration_days"]
+    cur_currency = w["currency"] or "PLN"
 
     options = []
     cache = {}
@@ -107,7 +109,8 @@ def scan_watch(w, cur):
                 for d in days:
                     if d not in out_map:
                         continue
-                    out_p, out_itin = out_map[d]
+                    out_p, out_itin, out_cur = out_map[d]
+                    out_p = convert(out_p, out_cur, cur_currency)
                     # duration_days = calendar days inclusive -> dur-1 nights away
                     rd = d + timedelta(days=max(dur - 1, 0))
 
@@ -128,7 +131,8 @@ def scan_watch(w, cur):
                                 continue
                             if w["weekend_only"] and not weekend_ok(d, rd):
                                 continue
-                            rp, r_itin = rm[rd]
+                            rp, r_itin, r_cur = rm[rd]
+                            rp = convert(rp, r_cur, cur_currency)
                             carrier = source if rsource == source else f"{source}+{rsource}"
                             options.append(dict(
                                 source=carrier, origin=o, origin_return=o2,
