@@ -50,7 +50,8 @@ def scan(origins, destination, month, duration, source, use_cache=True):
             for d in month_days(month):
                 if d not in out_map:
                     continue
-                rd = d + timedelta(days=duration)
+                # duration = calendar days inclusive -> duration-1 nights away
+                rd = d + timedelta(days=max(duration - 1, 0))
                 if rd not in ret_map:
                     continue
                 out_price, out_itin = out_map[d]

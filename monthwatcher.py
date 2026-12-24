@@ -49,14 +49,15 @@ def next_month(month):
 
 def weekend_ok(d, rd):
     """Weekend trip = at least one interior day (neither departure nor return)
-    falls on Sat or Sun.
-    dur=3 -> FRI-SUN, SAT-MON
-    dur=4 -> THU-SUN, FRI-MON, SAT-TUE
-    dur=5 -> WED-SUN, THU-MON, FRI-TUE, SAT-WED
+    falls on Sat or Sun. Duration is in calendar days, so the trip spans
+    dur-1 nights.
+      dur=3 -> 2 nights: FRI-SUN, SAT-MON
+      dur=4 -> 3 nights: THU-SUN, FRI-MON, SAT-TUE
+      dur=5 -> 4 nights: WED-SUN, THU-MON, FRI-TUE, SAT-WED
     Short hops (<=2 days) have no interior day, so they keep the old rule:
     departs Fri/Sat or returns Sat/Sun (FRI-SAT, SAT-SUN).
     """
-    if (rd - d).days < 3:
+    if (rd - d).days < 2:
         return d.weekday() in WEEKEND_DEPART or rd.weekday() in WEEKEND_RETURN
     day = d + timedelta(days=1)
     while day < rd:
@@ -100,7 +101,8 @@ def scan_watch(w, cur):
                     if d not in out_map:
                         continue
                     out_p, out_itin = out_map[d]
-                    rd = d + timedelta(days=dur)
+                    # duration_days = calendar days inclusive -> dur-1 nights away
+                    rd = d + timedelta(days=max(dur - 1, 0))
 
                     # one-way
                     if not w["weekend_only"] or d.weekday() in WEEKEND_DEPART:
