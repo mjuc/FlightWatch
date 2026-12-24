@@ -52,9 +52,9 @@ def weekend_ok(d, rd):
     """Weekend trip = at least one interior day (neither departure nor return)
     falls on Sat or Sun. Duration is in calendar days, so the trip spans
     dur-1 nights.
-      dur=3 -> 2 nights: FRI-SUN, SAT-MON
-      dur=4 -> 3 nights: THU-SUN, FRI-MON, SAT-TUE
-      dur=5 -> 4 nights: WED-SUN, THU-MON, FRI-TUE, SAT-WED
+    dur=3 -> 2 nights: FRI-SUN, SAT-MON
+    dur=4 -> 3 nights: THU-SUN, FRI-MON, SAT-TUE
+    dur=5 -> 4 nights: WED-SUN, THU-MON, FRI-TUE, SAT-WED
     Short hops (<=2 days) have no interior day, so they keep the old rule:
     departs Fri/Sat or returns Sat/Sun (FRI-SAT, SAT-SUN).
     """
@@ -142,6 +142,91 @@ def scan_watch(w, cur):
     return options
 
 
+def scan_one(conn, cur, w):
+    """Scan a single month watch: refresh results, save alerts, e-mail new
+    options. Returns the number of new alerts. Shared by main() and the
+    web UI (auto-scan right after a watch is created)."""
+    print(f"scanning month watch {w['id']}: {w['origins']} x {w['destinations']} {w['month']}")
+    options = scan_watch(w, cur)
+
+    cur.execute("DELETE FROM flightwatch.month_watch_results WHERE watch_id=%s",
+                (w["id"],))
+    for o in options:
+        cur.execute("""
+            INSERT INTO flightwatch.month_watch_results
+                (watch_id, source, origin, origin_return, destination,
+                depart_date, return_date, total, currency, itinerary)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """, (w["id"], o["source"], o["origin"], o["origin_return"],
+            o["destination"], o["depart"], o["return_"], o["total"],
+            w["currency"], o["itinerary"]))
+
+    below = sorted((o for o in options if o["total"] <= float(w["target_price"])),
+                key=lambda o: o["total"])
+    new = []
+    for o in below:
+        cur.execute("""
+            INSERT INTO flightwatch.month_watch_alerts
+                (watch_id, origin, origin_return, destination,
+                depart_date, return_date, total, source)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+            ON CONFLICT DO NOTHING
+            RETURNING id
+        """, (w["id"], o["origin"], o["origin_return"], o["destination"],
+            o["depart"], o["return_"], o["total"], o["source"]))
+        if cur.fetchone():
+            new.append(o)
+
+    if not new:
+        print(f"  {len(options)} options, none new below target")
+        conn.commit()
+        return 0
+
+    lines = []
+    for o in new[:25]:
+        if o["return_"]:
+            lines.append(f"{o['origin']}→{o['destination']} {o['depart']} / "
+                        f"powrót {o['return_']} do {o['origin_return']}: "
+                        f"{o['total']} {w['currency']} ({o['source']})")
+        else:
+            lines.append(f"{o['origin']}→{o['destination']} {o['depart']} "
+                        f"(w jedną stronę): {o['total']} {w['currency']} ({o['source']})")
+    subject = (f"✈️ {w['origins']} → {w['destinations']} {w['month']}: "
+            f"{len(new)} ofert ≤ {w['target_price']} {w['currency']}")
+    body = (f"Znaleziono {len(new)} nowych ofert poniżej progu:\n\n"
+            + "\n".join(lines))
+    # Commit scan results + alert rows BEFORE trying to send mail,
+    # so a mail failure can never roll back the scan data.
+    conn.commit()
+    try:
+        send_email(subject, body)
+    except Exception as exc:
+        print(f"  [mail error] {exc}")
+        print(f"  kept {len(options)} options, {len(new)} alerts saved for next run")
+        return len(new)
+    cur.execute("UPDATE flightwatch.month_watches SET last_notified_at=now() "
+                "WHERE id=%s", (w["id"],))
+    conn.commit()
+    print(f"  sent mail: {len(new)} new options")
+    return len(new)
+
+
+def scan_watch_by_id(watch_id):
+    """Convenience for the web app: scan one month watch by id in its own
+    connection. Returns (ok, message)."""
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id, origins, destinations, month, duration_days, "
+                    "weekend_only, target_price, currency FROM flightwatch.month_watches "
+                    "WHERE id=%s", (watch_id,))
+        row = cur.fetchone()
+        if not row:
+            return False, "watch not found"
+        cols = [c.name for c in cur.description]
+        w = dict(zip(cols, row))
+        n = scan_one(conn, cur, w)
+        return True, f"{n} new alerts"
+
+
 def main():
     init_db()
     total_new = 0
@@ -153,69 +238,7 @@ def main():
         watches = [dict(zip(cols, r)) for r in cur.fetchall()]
 
         for w in watches:
-            print(f"scanning month watch {w['id']}: {w['origins']} x {w['destinations']} {w['month']}")
-            options = scan_watch(w, cur)
-
-            cur.execute("DELETE FROM flightwatch.month_watch_results WHERE watch_id=%s",
-                        (w["id"],))
-            for o in options:
-                cur.execute("""
-                    INSERT INTO flightwatch.month_watch_results
-                        (watch_id, source, origin, origin_return, destination,
-                        depart_date, return_date, total, currency, itinerary)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                """, (w["id"], o["source"], o["origin"], o["origin_return"],
-                    o["destination"], o["depart"], o["return_"], o["total"],
-                    w["currency"], o["itinerary"]))
-
-            below = sorted((o for o in options if o["total"] <= float(w["target_price"])),
-                        key=lambda o: o["total"])
-            new = []
-            for o in below:
-                cur.execute("""
-                    INSERT INTO flightwatch.month_watch_alerts
-                        (watch_id, origin, origin_return, destination,
-                        depart_date, return_date, total, source)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
-                    ON CONFLICT DO NOTHING
-                    RETURNING id
-                """, (w["id"], o["origin"], o["origin_return"], o["destination"],
-                    o["depart"], o["return_"], o["total"], o["source"]))
-                if cur.fetchone():
-                    new.append(o)
-
-            if new:
-                lines = []
-                for o in new[:25]:
-                    if o["return_"]:
-                        lines.append(f"{o['origin']}→{o['destination']} {o['depart']} / "
-                                    f"powrót {o['return_']} do {o['origin_return']}: "
-                                    f"{o['total']} {w['currency']} ({o['source']})")
-                    else:
-                        lines.append(f"{o['origin']}→{o['destination']} {o['depart']} "
-                                    f"(w jedną stronę): {o['total']} {w['currency']} ({o['source']})")
-                subject = (f"✈️ {w['origins']} → {w['destinations']} {w['month']}: "
-                        f"{len(new)} ofert ≤ {w['target_price']} {w['currency']}")
-                body = (f"Znaleziono {len(new)} nowych ofert poniżej progu:\n\n"
-                        + "\n".join(lines))
-                # Commit scan results + alert rows BEFORE trying to send mail,
-                # so a mail failure can never roll back the scan data.
-                conn.commit()
-                try:
-                    send_email(subject, body)
-                except Exception as exc:
-                    print(f"  [mail error] {exc}")
-                    print(f"  kept {len(options)} options, {len(new)} alerts saved for next run")
-                    total_new += len(new)
-                    continue
-                cur.execute("UPDATE flightwatch.month_watches SET last_notified_at=now() "
-                            "WHERE id=%s", (w["id"],))
-                conn.commit()
-                total_new += len(new)
-                print(f"  sent mail: {len(new)} new options")
-            else:
-                print(f"  {len(options)} options, none new below target")
-            conn.commit()
+            total_new += scan_one(conn, cur, w)
 
     print(f"done, {total_new} new alerts")
 

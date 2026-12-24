@@ -1,13 +1,14 @@
 from datetime import date, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request
+from fastapi import BackgroundTasks, FastAPI, Form, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from db import connect, init_db
 from monthnames import month_label, month_options, resolve_month
+from monthwatcher import scan_watch_by_id
 from planner import scan
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -188,6 +189,8 @@ def month_list(request: Request):
 
 @app.post("/month")
 def month_add(
+    request: Request,
+    background_tasks: BackgroundTasks,
     origins: str = Form(...),
     destinations: str = Form(...),
     month: str = Form(...),
@@ -204,9 +207,14 @@ def month_add(
                 (origins, destinations, month, duration_days, weekend_only,
                 target_price, currency)
             VALUES (%s,%s,%s,%s,%s,%s,%s)
+            RETURNING id
         """, (norm(origins), norm(destinations), month, duration_days,
             weekend_only, target_price, currency))
-    return RedirectResponse("/month", status_code=303)
+        watch_id = cur.fetchone()[0]
+    # scan the brand-new watch right away, in the background so the redirect
+    # isn't blocked by the (slow) Wizz/Ryanair scan
+    background_tasks.add_task(scan_watch_by_id, watch_id)
+    return RedirectResponse(f"/month/{watch_id}", status_code=303)
 
 
 @app.post("/month/{watch_id}/delete")
@@ -229,4 +237,5 @@ def month_results(request: Request, watch_id: int):
         cols = [c.name for c in cur.description]
         options = [dict(zip(cols, r)) for r in cur.fetchall()]
     return templates.TemplateResponse(request, "month_results.html",
-                                    {"watch": watch, "options": options})
+                                    {"watch": watch, "options": options,
+                                     "scanning": not options and _recently_created(watch)})
