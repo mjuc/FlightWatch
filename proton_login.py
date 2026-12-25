@@ -23,10 +23,32 @@ import sys
 from protonmail import ProtonMail
 from protonmail.models import CaptchaConfig
 
-SESSION = os.environ.get("PROTON_SESSION_PATH", "/app/data/proton_session.pickle")
+from proton_versions import patch_versions
+
+SESSION = os.environ.get("PROTON_SESSION_PATH", "data/proton_session.pickle")
+
+
+def load_dotenv(path=".env"):
+    """Tiny .env loader (no dependency) — .env may contain quotes/specials that
+    break `source .env` in bash. Existing env vars win."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, val = line.partition("=")
+                key, val = key.strip(), val.strip()
+                if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
+                    val = val[1:-1]
+                os.environ.setdefault(key, val)
+    except FileNotFoundError:
+        pass
 
 
 def main():
+    patch_versions()
+    load_dotenv()
     kwargs = {}
     if "--manual" in sys.argv:
         kwargs["captcha_config"] = CaptchaConfig(type=CaptchaConfig.CaptchaType.MANUAL)

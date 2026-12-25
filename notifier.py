@@ -30,6 +30,9 @@ def _new_client(force_login=False):
     """
     from protonmail import ProtonMail
 
+    from proton_versions import patch_versions
+    patch_versions()
+
     if force_login:
         _drop_session()
     else:
