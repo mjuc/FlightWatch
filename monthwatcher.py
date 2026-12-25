@@ -8,8 +8,8 @@ from sources import month_fares
 from notifier import send_email
 
 SOURCES = ("ryanair", "wizz")
-WEEKEND_DEPART = {4, 5}     # Fri, Sat  (one-way trips)
-WEEKEND_RETURN = {5, 6}     # Sat, Sun  (short-hop trips, <=2 days)
+WEEKEND_DEPART = {4, 5}     # Fri, Sat  (short-hop fallback)
+WEEKEND_RETURN = {5, 6}     # Sat, Sun  (short-hop fallback)
 WEEKEND_DAYS = {5, 6}       # Sat, Sun  (Python weekday(): Mon=0)
 
 WIZZ_PAUSE_S = 0.4          # small pause between Wizz calls (avoid 503)
@@ -114,12 +114,9 @@ def scan_watch(w, cur):
                     # duration_days = calendar days inclusive -> dur-1 nights away
                     rd = d + timedelta(days=max(dur - 1, 0))
 
-                    # one-way
-                    if not w["weekend_only"] or d.weekday() in WEEKEND_DEPART:
-                        options.append(dict(
-                            source=source, origin=o, origin_return=None,
-                            destination=dest, depart=d, return_=None,
-                            total=float(out_p), itinerary=out_itin))
+                    # one-way legs are kept out of the presented options:
+                    # the results table lists round-trips only (mixed-airline
+                    # return legs stay), so no `return_=None` rows are emitted.
 
                     # round-trip: return leg is searched on ALL sources, to the
                     # same origin OR open-jaw to any other origin. Mixing airlines
@@ -188,9 +185,6 @@ def scan_one(conn, cur, w):
             lines.append(f"{o['origin']}→{o['destination']} {o['depart']} / "
                         f"powrót {o['return_']} do {o['origin_return']}: "
                         f"{o['total']} {w['currency']} ({o['source']})")
-        else:
-            lines.append(f"{o['origin']}→{o['destination']} {o['depart']} "
-                        f"(w jedną stronę): {o['total']} {w['currency']} ({o['source']})")
     subject = (f"✈️ {w['origins']} → {w['destinations']} {w['month']}: "
             f"{len(new)} ofert ≤ {w['target_price']} {w['currency']}")
     body = (f"Znaleziono {len(new)} nowych ofert poniżej progu:\n\n"
