@@ -27,8 +27,14 @@ def _ryanair_month(origin, dest, month, currency="PLN"):
         except (KeyError, ValueError):
             continue
         fl = fare.get("flight") or {}
-        itin = (f"Ryanair {fl.get('flightNumber', '')} "
-                f"{fl.get('time', ['', ''])[0]}-{fl.get('time', ['', ''])[-1]}")
+        # the cheap-per-day endpoint puts times in departureDate (ISO), not
+        # in flight.time; keep a flightNumber when present
+        dep_iso = fare.get("departureDate") or ""
+        hh = dep_iso[11:16] if len(dep_iso) >= 16 else \
+             (fl.get("time") or [""])[0]
+        num = str(fl.get("flightNumber", "") or "").strip()
+        itin = (f"Ryanair {num} {hh}".rstrip() if num
+                else f"Ryanair {hh}".strip())
         out[d] = (fare["price"]["value"], itin, currency)
     return out
 
