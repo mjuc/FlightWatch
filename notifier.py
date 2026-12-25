@@ -12,11 +12,17 @@ NOTIFY_COOLDOWN_H = 12
 SESSION_PATH = os.environ.get("PROTON_SESSION_PATH", "/app/data/proton_session.pickle")
 
 
-def _drop_session():
-    try:
-        os.remove(SESSION_PATH)
-    except OSError:
-        pass
+def _recipients():
+    """NOTIFY_TO may be a comma-separated list; the library wants a list of
+    addresses, NOT a bare string (a str would be iterated character by
+    character -> KeyError 'RecipientType')."""
+    return [a.strip() for a in os.environ["NOTIFY_TO"].split(",") if a.strip()]
+
+
+def _looks_like_auth_error(exc):
+    msg = str(exc).lower()
+    return any(k in msg for k in (
+        "token", "401", "unauthorized", "invalid access", "refresh"))
 
 
 def _new_client(force_login=False):
@@ -33,9 +39,7 @@ def _new_client(force_login=False):
     from proton_versions import patch_versions
     patch_versions()
 
-    if force_login:
-        _drop_session()
-    else:
+    if not force_login:
         try:
             email = ProtonMail()
             email.load_session(SESSION_PATH)
@@ -54,23 +58,22 @@ def _new_client(force_login=False):
 
 
 def send_email(subject, body):
+    to = _recipients()
     email = _new_client()
     try:
-        msg = email.create_message(recipients=os.environ["NOTIFY_TO"],
-            subject=subject,
-            body=body
-        )
+        msg = email.create_message(recipients=to, subject=subject, body=body)
         email.send_message(msg)
     except Exception as exc:
-        # stale/corrupted session is the usual suspect: force one fresh login
-        # and retry; if that also fails, show the real traceback.
+        if not _looks_like_auth_error(exc):
+            # not a session problem — don't wipe the pickle or re-login
+            traceback.print_exc()
+            raise
+        # stale session: try one fresh login WITHOUT deleting the pickle first
+        # (if the login fails, e.g. CAPTCHA, the old file is still there).
         print(f"[mail] send failed ({exc!r}), retrying with fresh login")
         email = _new_client(force_login=True)
         try:
-            msg = email.create_message(recipients=os.environ["NOTIFY_TO"],
-                subject=subject,
-                body=body
-            )
+            msg = email.create_message(recipients=to, subject=subject, body=body)
             email.send_message(msg)
         except Exception:
             traceback.print_exc()
