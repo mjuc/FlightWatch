@@ -19,11 +19,17 @@ def ryanair(origin, dest, depart, ret=None):
 
 
 def wizz(origin, dest, depart, ret=None):
-    """Wizz Air booking deep-link (route + dates)."""
-    url = (f"https://wizzair.com/en-gb/flights/book#/booking/"
+    """Wizz Air booking deep-link.
+
+    The old hash-based /en-gb/flights/book#/booking/... URL loads an empty
+    app now — the current deep-link is the select-flight path
+    (segments: origin/dest/dateOut[/dateIn]/adults/children/infants/?).
+    """
+    url = (f"https://www.wizzair.com/en-gb/booking/select-flight/"
            f"{origin}/{dest}/{depart.isoformat()}")
     if ret:
         url += f"/{ret.isoformat()}"
+    url += "/1/0/0"
     return url
 
 
