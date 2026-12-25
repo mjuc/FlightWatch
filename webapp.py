@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from pathlib import Path
+import re
 
 from fastapi import BackgroundTasks, FastAPI, Form, Request
 from fastapi.responses import RedirectResponse
@@ -10,6 +11,18 @@ from db import connect, init_db
 from monthnames import month_label, month_options, resolve_month
 from monthwatcher import scan_watch_by_id
 from planner import scan
+
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}")
+
+
+def norm_emails(raw):
+    """Comma-separated form input -> cleaned CSV or None (fallback to NOTIFY_TO)."""
+    addrs = [a.strip().strip("\"'") for a in (raw or "").split(",")]
+    addrs = [a for a in addrs if a]
+    for a in addrs:
+        if not EMAIL_RE.fullmatch(a):
+            raise ValueError(f"invalid e-mail address: {a!r}")
+    return ",".join(addrs) or None
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -88,16 +101,18 @@ def add_watch(
     target_price: float | None = Form(None),
     currency: str = Form("PLN"),
     source: str = Form("ryanair"),
+    notify_emails: str = Form(""),
 ):
+    emails = norm_emails(notify_emails)
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             INSERT INTO flightwatch.watches
                 (origin, destination, depart_date, return_date,
-                target_price, currency, source)
+                target_price, currency, source, notify_emails)
             VALUES (%s, %s, NULLIF(%s, NULL::date), NULLIF(%s, NULL::date),
-                    %s, %s, %s)
+                    %s, %s, %s, %s)
         """, (origin.upper(), destination.upper(), depart_date, return_date,
-            target_price, currency, source))
+            target_price, currency, source, emails))
     return RedirectResponse("/watches", status_code=303)
 
 
@@ -160,14 +175,16 @@ def planner_watch(
     return_date: date = Form(...),
     target_price: float = Form(...),
     source: str = Form("ryanair"),
+    notify_emails: str = Form(""),
 ):
+    emails = norm_emails(notify_emails)
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             INSERT INTO flightwatch.watches
                 (origin, destination, depart_date, return_date,
-                target_price, currency, source)
-            VALUES (%s, %s, %s, %s, %s, 'PLN', %s)
-        """, (origin, destination, depart_date, return_date, target_price, source))
+                target_price, currency, source, notify_emails)
+            VALUES (%s, %s, %s, %s, %s, 'PLN', %s, %s)
+        """, (origin, destination, depart_date, return_date, target_price, source, emails))
     return RedirectResponse("/watches", status_code=303)
 
 # ---------------- month watch (new) ----------------
@@ -198,18 +215,20 @@ def month_add(
     target_price: float = Form(...),
     weekend_only: bool = Form(False),
     currency: str = Form("PLN"),
+    notify_emails: str = Form(""),
 ):
     norm = lambda s: ",".join(x.strip().upper() for x in s.split(",") if x.strip())
     month = safe_month(month)
+    emails = norm_emails(notify_emails)
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             INSERT INTO flightwatch.month_watches
                 (origins, destinations, month, duration_days, weekend_only,
-                target_price, currency)
-            VALUES (%s,%s,%s,%s,%s,%s,%s)
+                target_price, currency, notify_emails)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
         """, (norm(origins), norm(destinations), month, duration_days,
-            weekend_only, target_price, currency))
+            weekend_only, target_price, currency, emails))
         watch_id = cur.fetchone()[0]
     # scan the brand-new watch right away, in the background so the redirect
     # isn't blocked by the (slow) Wizz/Ryanair scan

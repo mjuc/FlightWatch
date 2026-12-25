@@ -6,7 +6,7 @@
     <tbody>
     <tr>
     <th>Trasa</th><th>Terminy</th><th>Cel ceny</th><th>Ostatnia cena</th>
-    <th>Pomiary</th><th>Źródło</th><th></th>
+    <th>Pomiary</th><th>Źródło</th><th>Powiadomienia</th><th></th>
     </tr>
     {% for w in watches %}
     <tr>
@@ -16,6 +16,7 @@
     <td>{{ w.last_price or '—' }}</td>
     <td>{{ w.samples }}</td>
     <td>{{ w.source }}</td>
+    <td>{{ w.notify_emails or '—' }}</td>
     <td>
         <form class="inline" method="post" action="/watches/{{ w.id }}/delete">
         <button type="submit">usuń</button>
@@ -38,6 +39,7 @@
         <option value="ryanair" selected>Ryanair</option>
         <option value="wizz">Wizz Air</option>
     </select>
+    <input name="notify_emails" type="text" size="24" placeholder="e-maile, np. jan@gmail.com">
     <button type="submit">zapisz</button>
 </form>
 {% endblock %}

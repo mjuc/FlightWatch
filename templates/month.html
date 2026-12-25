@@ -5,14 +5,15 @@
 <table>
     <tbody>
     <tr><th>Trasy</th><th>Miesiąc</th><th>Dni</th><th>Weekend</th>
-    <th>Cel</th><th>Ofert</th><th>Min</th><th></th></tr>
+    <th>Cel</th><th>Ofert</th><th>Min</th><th>Powiadomienia</th><th></th></tr>
     {% for w in watches %}
     <tr>
-        <td><a href="/month/{{ w.id }}">{{ w.origins }} → {{ w.destinations }}</a></td>
+    <td><a href="/month/{{ w.id }}">{{ w.origins }} → {{ w.destinations }}</a></td>
         <td>{{ w.month }}</td><td>{{ w.duration_days }}</td>
         <td>{{ 'tak' if w.weekend_only else '—' }}</td>
         <td>{{ w.target_price }} {{ w.currency }}</td>
         <td>{{ w.option_count }}</td><td>{{ w.min_total or '—' }}</td>
+        <td>{{ w.notify_emails or '—' }}</td>
         <td><form class="inline" method="post" action="/month/{{ w.id }}/delete">
         <button type="submit">usuń</button></form></td>
     </tr>
@@ -28,6 +29,7 @@
     <input type="number" name="duration_days" value="3" min="1" max="30" style="width:4rem"> dni
     <input type="number" step="0.01" name="target_price" placeholder="cel PLN" required>
     <label><input type="checkbox" name="weekend_only" value="true"> weekend</label>
+    <input name="notify_emails" type="text" size="24" placeholder="e-maile, np. jan@gmail.com">
     <button type="submit">zapisz</button>
 </form>
 {% endblock %}

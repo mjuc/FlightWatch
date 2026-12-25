@@ -210,7 +210,8 @@ def scan_watch_by_id(watch_id):
     connection. Returns (ok, message)."""
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT id, origins, destinations, month, duration_days, "
-                    "weekend_only, target_price, currency FROM flightwatch.month_watches "
+                    "weekend_only, target_price, currency, notify_emails "
+                    "FROM flightwatch.month_watches "
                     "WHERE id=%s", (watch_id,))
         row = cur.fetchone()
         if not row:
@@ -226,7 +227,8 @@ def main():
     total_new = 0
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT id, origins, destinations, month, duration_days, "
-                    "weekend_only, target_price, currency FROM flightwatch.month_watches "
+                    "weekend_only, target_price, currency, notify_emails "
+                    "FROM flightwatch.month_watches "
                     "WHERE active")
         cols = [c.name for c in cur.description]
         watches = [dict(zip(cols, r)) for r in cur.fetchall()]
