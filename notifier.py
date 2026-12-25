@@ -12,23 +12,27 @@ NOTIFY_COOLDOWN_H = 12
 SESSION_PATH = os.environ.get("PROTON_SESSION_PATH", "/app/data/proton_session.pickle")
 
 
-def _recipients():
-    """NOTIFY_TO may be a comma-separated list; the library wants a list of
-    addresses, NOT a bare string (a str would be iterated character by
-    character -> KeyError 'RecipientType'). Also strips quotes/whitespace —
-    a stray ' in .env ("user@gmail.com'") makes Proton reject the address with
-    a 422 payload that the library turns into the same KeyError."""
+def _recipients(raw=None):
+    """Comma-separated e-mail list -> validated list of addresses.
+
+    `raw` is the per-watch value (watches.notify_emails); when empty/None the
+    NOTIFY_TO env var is used as a fallback. The library wants a list, NOT a
+    bare string (a str would be iterated character by character -> KeyError
+    'RecipientType'). Quotes/whitespace are stripped — a stray ' in .env
+    ("user@gmail.com'") makes Proton reject the address with a 422 payload
+    that the library turns into the same KeyError."""
     import re
+    source = raw if raw and raw.strip() else os.environ.get("NOTIFY_TO", "")
     out = []
-    for raw in os.environ.get("NOTIFY_TO", "").split(","):
-        addr = raw.strip().strip("\"'").strip()
+    for part in source.split(","):
+        addr = part.strip().strip("\"'").strip()
         if not addr:
             continue
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", addr):
-            raise ValueError(f"invalid address in NOTIFY_TO: {addr!r}")
+            raise ValueError(f"invalid e-mail address: {addr!r}")
         out.append(addr)
     if not out:
-        raise ValueError("NOTIFY_TO is empty")
+        raise ValueError("no recipients: set notify_emails on the watch or NOTIFY_TO in the environment")
     return out
 
 
@@ -85,12 +89,12 @@ def _check_recipients(email, to):
             continue
         if r.status_code != 200 or "RecipientType" not in (r.text or ""):
             raise ValueError(
-                f"Proton rejected recipient {addr!r} from NOTIFY_TO: "
+                f"Proton rejected recipient {addr!r}: "
                 f"HTTP {r.status_code} {r.text[:200]}")
 
 
-def send_email(subject, body):
-    to = _recipients()
+def send_email(subject, body, recipients=None):
+    to = _recipients(recipients)
     email = _new_client()
     _check_recipients(email, to)
     try:
@@ -131,7 +135,7 @@ def main():
                 ORDER BY watch_id, fetched_at DESC
             )
             SELECT w.id, w.origin, w.destination, w.target_price, w.currency,
-                w.last_notified_at, l.price, l.depart_date,
+                w.last_notified_at, w.notify_emails, l.price, l.depart_date,
                 l.outbound_flight
             FROM flightwatch.watches w
             JOIN latest l ON l.watch_id = w.id
@@ -156,7 +160,7 @@ def main():
                     f"(target {r['target_price']})\n"
                     f"Best flight: {r['outbound_flight'] or 'n/a'}\n")
             try:
-                send_email(subject, body)
+                send_email(subject, body, recipients=r["notify_emails"])
             except Exception as exc:
                 print(f"[mail error] watch {r['id']}: {exc}")
                 continue

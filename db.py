@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS flightwatch.watches (
     target_price DECIMAL(8,2),
     currency CHAR(3) DEFAULT 'PLN',
     source TEXT DEFAULT 'ryanair',
+    notify_emails TEXT,
     active BOOLEAN DEFAULT TRUE,
     last_notified_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT now()
@@ -52,6 +53,7 @@ CREATE TABLE IF NOT EXISTS flightwatch.month_watches (
     weekend_only BOOLEAN DEFAULT FALSE,
     target_price DECIMAL(8,2) NOT NULL,
     currency CHAR(3) DEFAULT 'PLN',
+    notify_emails TEXT,
     active BOOLEAN DEFAULT TRUE,
     last_notified_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT now()
@@ -107,6 +109,13 @@ CREATE TABLE IF NOT EXISTS flightwatch.fx_rates (
     source TEXT,
     PRIMARY KEY (base, quote, fetched_on)
 );
+
+-- 2026-12-25: per-watch e-mail recipients (comma separated, NULL = fall back
+-- to NOTIFY_TO from the environment).
+ALTER TABLE flightwatch.watches
+    ADD COLUMN IF NOT EXISTS notify_emails TEXT;
+ALTER TABLE flightwatch.month_watches
+    ADD COLUMN IF NOT EXISTS notify_emails TEXT;
 """
 
 

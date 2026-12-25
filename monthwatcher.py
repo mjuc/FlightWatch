@@ -193,7 +193,7 @@ def scan_one(conn, cur, w):
     # so a mail failure can never roll back the scan data.
     conn.commit()
     try:
-        send_email(subject, body)
+        send_email(subject, body, recipients=w.get("notify_emails"))
     except Exception as exc:
         print(f"  [mail error] {exc}")
         print(f"  kept {len(options)} options, {len(new)} alerts saved for next run")
