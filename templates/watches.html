@@ -6,7 +6,7 @@
     <tbody>
     <tr>
     <th>Trasa</th><th>Terminy</th><th>Cel ceny</th><th>Ostatnia cena</th>
-    <th>Pomiary</th><th>Źródło</th><th>Powiadomienia</th><th></th>
+    <th>Pomiary</th><th>Linie</th><th>Powiadomienia</th><th></th>
     </tr>
     {% for w in watches %}
     <tr>
@@ -15,7 +15,7 @@
     <td>{{ w.target_price or '—' }} {{ w.currency }}</td>
     <td>{{ w.last_price or '—' }}</td>
     <td>{{ w.samples }}</td>
-    <td>{{ w.source }}</td>
+    <td>{{ w.source_label or w.source }}</td>
     <td>{{ w.notify_emails or '—' }}</td>
     <td>
         <form class="inline" method="post" action="/watches/{{ w.id }}/delete">

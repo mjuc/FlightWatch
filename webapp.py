@@ -11,8 +11,16 @@ from db import connect, init_db
 from monthnames import month_label, month_options, resolve_month
 from monthwatcher import scan_watch_by_id
 from planner import scan
+from links import airline_name, book_links
 
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}")
+
+
+def _leg_time(leg):
+    """Extract 'HH:MM' from an itinerary leg like 'Wizz 16:30' or
+    'Ryanair FR1234 06:10-09:20' (first time found)."""
+    m = re.search(r"\b\d{1,2}:\d{2}\b", leg or "")
+    return m.group(0) if m else None
 
 
 def norm_emails(raw):
@@ -89,6 +97,8 @@ def watches(request: Request):
         """)
         cols = [c.name for c in cur.description]
         watches = [dict(zip(cols, r)) for r in cur.fetchall()]
+    for w in watches:
+        w["source_label"] = airline_name(w["source"])
     return templates.TemplateResponse(request, "watches.html", {"watches": watches})
 
 
@@ -160,6 +170,16 @@ def planner_scan(
     dest = destination.strip().upper()
     month = safe_month(month)
     options = scan(origin_list, dest, month, duration, source)
+
+    # decorate with airline name/booking links and departure times
+    for o in options:
+        itin = o.get("itinerary") or ""
+        legs = [leg.strip() for leg in itin.split("|")]
+        o["depart_time"] = _leg_time(legs[0]) if legs else None
+        o["ret_time"] = _leg_time(legs[1]) if len(legs) > 1 else None
+        o["book_links"] = book_links(
+            source, o["origin"], o["destination"],
+            date.fromisoformat(o["depart"]), date.fromisoformat(o["return"]))
     return templates.TemplateResponse(request, "planner_results.html", {
         "options": options, "month": month, "duration": duration,
         "origins": ",".join(origin_list), "destination": dest,
@@ -263,6 +283,17 @@ def month_results(request: Request, watch_id: int):
         """, (watch_id,))
         cols = [c.name for c in cur.description]
         options = [dict(zip(cols, r)) for r in cur.fetchall()]
+
+    # decorate with airline display name, booking URL and departure times
+    for o in options:
+        itin = o.get("itinerary") or ""
+        legs = [leg.strip() for leg in itin.split("|")]
+        o["depart_time"] = _leg_time(legs[0]) if legs else None
+        o["ret_time"] = _leg_time(legs[1]) if len(legs) > 1 else None
+        o["airline_names"] = airline_name(o["source"])
+        o["book_links"] = book_links(
+            o["source"], o["origin"], o["destination"],
+            o["depart_date"], o["return_date"])
     return templates.TemplateResponse(request, "month_results.html",
                                     {"watch": watch, "options": options,
                                     "scanning": not options and recently_created(watch)})

@@ -1,17 +1,23 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Wyniki: {{ origins }} → {{ destination }}, {{ month_label(month) }} ({{ duration }} dni)</h1>
-<p><a href="/planner">← nowe wyszukiwanie</a> · Źródło: {{ source }}</p>
+<p><a href="/planner">← nowe wyszukiwanie</a> · Linie: {{ source }}</p>
 {% if options %}
 <table>
     <tbody>
     <tr><th>Wylot z</th><th>Data wylotu</th><th>Powrót</th>
-    <th>Tam</th><th>Powrót</th><th>Razem</th><th>Cena docelowa</th></tr>
+    <th>Tam</th><th>Powrót</th><th>Razem</th><th>Linie</th><th>Cena docelowa</th></tr>
     {% for o in options %}
         <tr>
-        <td>{{ o.origin }}</td><td>{{ d(o.depart) }}</td><td>{{ d(o['return']) }}</td>
+        <td>{{ o.origin }}</td><td>{{ d(o.depart) }}{% if o.depart_time %} · {{ o.depart_time }}{% endif %}</td>
+        <td>{{ d(o['return']) }}{% if o.ret_time %} · {{ o.ret_time }}{% endif %}</td>
         <td>{{ o.out_price }}</td><td>{{ o.ret_price }}</td>
         <td><strong>{{ o.total }} PLN</strong></td>
+        <td>
+        {% for name, url in o.book_links %}
+        <a href="{{ url }}" target="_blank" rel="noopener">{{ name }}</a>{% if not loop.last %} + {% endif %}
+        {% endfor %}
+        </td>
         <td>
         <form class="inline" method="post" action="/planner/watch">
             <input type="hidden" name="origin" value="{{ o.origin }}">

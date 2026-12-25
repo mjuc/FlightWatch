@@ -5,12 +5,16 @@
 {% if watch.weekend_only %}· tylko weekend{% endif %}</p>
 {% if options %}
 <table>
-    <tr><th>Źródło</th><th>Wylot</th><th>Powrót</th><th>Cel</th><th>Razem</th><th>Lot</th></tr>
+    <tr><th>Linie</th><th>Wylot</th><th>Powrót</th><th>Cel</th><th>Razem</th><th>Lot</th></tr>
     {% for o in options %}
     <tr {% if o.total <= watch.target_price %}style="background:#e8f5e9"{% endif %}>
-        <td>{{ o.source.replace('+', ' + ') }}</td>
-        <td>{{ o.origin }} {{ d(o.depart_date) }}</td>
-        <td>{% if o.return_date %}{{ o.origin_return }} {{ d(o.return_date) }}{% else %}—{% endif %}</td>
+        <td>
+        {% for name, url in o.book_links %}
+        <a href="{{ url }}" target="_blank" rel="noopener">{{ name }}</a>{% if not loop.last %}<br>+ {% endif %}
+        {% endfor %}
+        </td>
+        <td>{{ o.origin }} {{ d(o.depart_date) }}{% if o.depart_time %} · {{ o.depart_time }}{% endif %}</td>
+        <td>{% if o.return_date %}{{ o.origin_return }} {{ d(o.return_date) }}{% if o.ret_time %} · {{ o.ret_time }}{% endif %}{% else %}—{% endif %}</td>
         <td>{{ o.destination }}</td>
         <td><strong>{{ o.total }} {{ o.currency }}</strong></td>
         <td>{{ o.itinerary }}</td>
