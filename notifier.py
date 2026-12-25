@@ -15,8 +15,21 @@ SESSION_PATH = os.environ.get("PROTON_SESSION_PATH", "/app/data/proton_session.p
 def _recipients():
     """NOTIFY_TO may be a comma-separated list; the library wants a list of
     addresses, NOT a bare string (a str would be iterated character by
-    character -> KeyError 'RecipientType')."""
-    return [a.strip() for a in os.environ["NOTIFY_TO"].split(",") if a.strip()]
+    character -> KeyError 'RecipientType'). Also strips quotes/whitespace —
+    a stray ' in .env ("user@gmail.com'") makes Proton reject the address with
+    a 422 payload that the library turns into the same KeyError."""
+    import re
+    out = []
+    for raw in os.environ.get("NOTIFY_TO", "").split(","):
+        addr = raw.strip().strip("\"'").strip()
+        if not addr:
+            continue
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", addr):
+            raise ValueError(f"invalid address in NOTIFY_TO: {addr!r}")
+        out.append(addr)
+    if not out:
+        raise ValueError("NOTIFY_TO is empty")
+    return out
 
 
 def _looks_like_auth_error(exc):
@@ -57,9 +70,29 @@ def _new_client(force_login=False):
     return email
 
 
+def _check_recipients(email, to):
+    """Fail with a clear message if Proton does not accept an address.
+
+    An invalid NOTIFY_TO makes protonmail-api-client die with KeyError
+    'RecipientType' (it reads that key on a 422 error payload) — look the
+    addresses up first so the error names the culprit instead.
+    """
+    for addr in to:
+        try:
+            r = email._get("mail", "core/v4/keys", params={"Email": addr})
+        except Exception as exc:
+            print(f"[mail] recipient check failed for {addr}: {exc!r}")
+            continue
+        if r.status_code != 200 or "RecipientType" not in (r.text or ""):
+            raise ValueError(
+                f"Proton rejected recipient {addr!r} from NOTIFY_TO: "
+                f"HTTP {r.status_code} {r.text[:200]}")
+
+
 def send_email(subject, body):
     to = _recipients()
     email = _new_client()
+    _check_recipients(email, to)
     try:
         msg = email.create_message(recipients=to, subject=subject, body=body)
         email.send_message(msg)
