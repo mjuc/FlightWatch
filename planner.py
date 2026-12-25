@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 from currency import convert
 from db import connect
+from monthwatcher import weekend_ok
 from sources import month_fares
 
 CACHE_MINUTES = 60
@@ -20,8 +21,10 @@ def next_month(month: str) -> str:
     return f"{y + (m == 12):04d}-{m % 12 + 1:02d}"
 
 
-def scan(origins, destination, month, duration, source, use_cache=True):
-    """Return [{origin, depart, return, out_price, ret_price, total}] sorted by total."""
+def _scan_route(origins, destination, month, duration, source, use_cache=True):
+    """Scan one destination: cheapest date pairs for every origin.
+    Cached per route (the cache holds UNFILTERED results — weekend /
+    target-price filters are applied afterwards so the cache stays valid)."""
     key_origins = ",".join(sorted(origins))
     with connect() as conn, conn.cursor() as cur:
         if use_cache:
@@ -70,7 +73,6 @@ def scan(origins, destination, month, duration, source, use_cache=True):
                     "total": round(out_price + ret_price, 2),
                     "itinerary": f"{out_itin} | {ret_itin}",
                 })
-        options.sort(key=lambda o: o["total"])
 
         cur.execute("""
             INSERT INTO flightwatch.planner_scans
@@ -79,3 +81,28 @@ def scan(origins, destination, month, duration, source, use_cache=True):
         """, (key_origins, destination, month, duration, source,
             json.dumps(options)))
         return options
+
+
+def scan(origins, destinations, month, duration, source,
+         weekend_only=False, target_price=None, use_cache=True):
+    """Cheapest date pairs for origins x destinations, sorted by total.
+
+    Same filters as month watches:
+      * weekend_only  – at least one interior day on Sat/Sun
+        (same weekend_ok() rule as monthwatcher)
+      * target_price  – keep only options at or below the target
+    """
+    options = []
+    for dest in destinations:
+        options.extend(_scan_route(
+            origins, dest, month, duration, source, use_cache=use_cache))
+
+    if weekend_only:
+        options = [o for o in options
+                   if weekend_ok(date.fromisoformat(o["depart"]),
+                                 date.fromisoformat(o["return"]))]
+    if target_price is not None:
+        options = [o for o in options if o["total"] <= float(target_price)]
+
+    options.sort(key=lambda o: o["total"])
+    return options

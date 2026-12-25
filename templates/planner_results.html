@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Wyniki: {{ origins }} → {{ destination }}, {{ month_label(month) }} ({{ duration }} dni)</h1>
+<h1>Wyniki: {{ origins }} → {{ destination }}, {{ month_label(month) }} ({{ duration }} dni){% if weekend_only %} · weekend{% endif %}{% if target_price %} · ≤ {{ target_price }} PLN{% endif %}</h1>
 <p><a href="/planner">← nowe wyszukiwanie</a> · Linie: {{ source }}</p>
 {% if options %}
 <table>

@@ -3,10 +3,12 @@
 {% block content %}
 <h1>Planer podróży</h1>
 <form method="post" action="/planner/scan">
-    <label>Miesiąc: {{ month_select("month", months) }}</label>
-    <label>Długość (dni): <input type="number" name="duration" value="3" min="1" max="30" ></label><br>
-    <div>Lotniska wylotu: {{ airport_picker("origins", multiple=true, placeholder="np. Gdańsk, Warszawa") }}</div>
-    <div>Cel: {{ airport_picker("destination", multiple=false, placeholder="np. Barcelona") }}</div>
+    {{ airport_picker("origins", multiple=true, placeholder="Lotniska wylotu, np. Gdańsk") }} →
+    {{ airport_picker("destination", multiple=true, placeholder="Kierunki, np. Barcelona") }}<br>
+    {{ month_select("month", months) }}
+    <input type="number" name="duration" value="3" min="1" max="30" style="width:4rem"> dni
+    <input type="number" step="0.01" name="target_price" placeholder="cel PLN" style="width:7rem">
+    <label><input type="checkbox" name="weekend_only" value="true"> weekend</label>
     <select name="source">
         <option value="ryanair" selected>Ryanair</option>
         <option value="wizz">Wizz Air</option>
