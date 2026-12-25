@@ -1,10 +1,12 @@
 import calendar
+import html
 import time
 from datetime import date, timedelta
 
 from currency import convert
 from db import connect, init_db
 from sources import month_fares
+from links import book_links, leg_times
 from notifier import send_email
 
 SOURCES = ("ryanair", "wizz")
@@ -179,16 +181,51 @@ def scan_one(conn, cur, w):
         conn.commit()
         return 0
 
-    lines = []
-    for o in new[:25]:
-        if o["return_"]:
-            lines.append(f"{o['origin']}→{o['destination']} {o['depart']} / "
-                        f"powrót {o['return_']} do {o['origin_return']}: "
-                        f"{o['total']} {w['currency']} ({o['source']})")
     subject = (f"✈️ {w['origins']} → {w['destinations']} {w['month']}: "
             f"{len(new)} ofert ≤ {w['target_price']} {w['currency']}")
-    body = (f"Znaleziono {len(new)} nowych ofert poniżej progu:\n\n"
-            + "\n".join(lines))
+
+    # HTML body: one row per flight combo, with booking links and times
+    cur_ = w["currency"]
+    rows = []
+    for o in new[:25]:
+        out_t, ret_t = leg_times(o.get("itinerary"))
+        dd = o["depart"].strftime("%d-%m-%Y") if hasattr(o["depart"], "strftime") \
+            else date.fromisoformat(o["depart"]).strftime("%d-%m-%Y")
+        rd = None
+        if o["return_"]:
+            rd = o["return_"].strftime("%d-%m-%Y") if hasattr(o["return_"], "strftime") \
+                else date.fromisoformat(o["return_"]).strftime("%d-%m-%Y")
+        links = book_links(o["source"], o["origin"], o["destination"],
+                           o["depart"] if hasattr(o["depart"], "isoformat")
+                           else date.fromisoformat(o["depart"]),
+                           (o["return_"] if hasattr(o["return_"], "isoformat")
+                            else date.fromisoformat(o["return_"])) if o["return_"] else None)
+        air = " + ".join(
+            f'<a href="{u}">{html.escape(n)}</a>' if u else html.escape(n)
+            for n, u in links) or html.escape(o["source"])
+        out_cell = (f'{html.escape(o["origin"])} {dd}'
+                    + (f' · {out_t}' if out_t else ''))
+        ret_cell = ('—' if not rd else
+                    f'{html.escape(o["origin_return"])} {rd}'
+                    + (f' · {ret_t}' if ret_t else ''))
+        rows.append(
+            f"<tr>"
+            f"<td>{air}</td>"
+            f"<td>{out_cell}</td>"
+            f"<td>{ret_cell}</td>"
+            f"<td>{o['total']} {cur_}</td>"
+            f"</tr>")
+
+    body = (
+        f"<p>Znaleziono <strong>{len(new)}</strong> nowych ofert "
+        f"poniżej progu ({w['target_price']} {cur_}):</p>"
+        f"<table border='1' cellpadding='6' cellspacing='0'>"
+        f"<tr><th>Linie</th><th>Wylot</th><th>Powrót</th><th>Razem</th></tr>"
+        + "".join(rows) +
+        f"</table>"
+        + (f"<p style='color:#666;font-size:0.85em'>"
+           f"Pozostałe {len(new) - 25} ofert w wynikach na stronie.</p>"
+           if len(new) > 25 else ""))
     # Commit scan results + alert rows BEFORE trying to send mail,
     # so a mail failure can never roll back the scan data.
     conn.commit()

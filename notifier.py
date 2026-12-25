@@ -1,3 +1,4 @@
+import html
 import os
 import traceback
 from datetime import datetime, timezone
@@ -5,6 +6,7 @@ from datetime import datetime, timezone
 import psycopg
 
 from db import connect
+from links import book_links, leg_times
 
 # Re-notify if the price dropped further, or at most once per NOTIFY_COOLDOWN_H
 NOTIFY_COOLDOWN_H = 12
@@ -93,13 +95,17 @@ def _check_recipients(email, to):
                 f"HTTP {r.status_code} {r.text[:200]}")
 
 
-def send_email(subject, body, recipients=None):
+def send_email(subject, body, recipients=None, html=True):
+    """Send an email. `html=True` (the default) sends body as HTML;
+    pass html=False for plain text. Both callers now build HTML bodies —
+    plain text is kept as a fallback for quick debugging."""
+    is_html = html
     to = _recipients(recipients)
     email = _new_client()
     _check_recipients(email, to)
     try:
         msg = email.create_message(recipients=to, subject=subject, body=body)
-        email.send_message(msg)
+        email.send_message(msg, is_html=is_html)
     except Exception as exc:
         if not _looks_like_auth_error(exc):
             # not a session problem — don't wipe the pickle or re-login
@@ -111,7 +117,7 @@ def send_email(subject, body, recipients=None):
         email = _new_client(force_login=True)
         try:
             msg = email.create_message(recipients=to, subject=subject, body=body)
-            email.send_message(msg)
+            email.send_message(msg, is_html=is_html)
         except Exception:
             traceback.print_exc()
             raise
@@ -154,11 +160,30 @@ def main():
                 continue
             subject = (f"✈️ {r['origin']}→{r['destination']} "
                     f"{r['depart_date'] or ''}: {r['price']}{r['currency']}")
-            body = (f"{r['origin']} → {r['destination']}\n"
-                    f"Date: {r['depart_date'] or 'flexible'}\n"
-                    f"Price: {r['price']} {r['currency']} "
-                    f"(target {r['target_price']})\n"
-                    f"Best flight: {r['outbound_flight'] or 'n/a'}\n")
+            out_t = (leg_times(r["outbound_flight"])[0]
+                     if r["outbound_flight"] else "")
+            link = book_links(
+                r.get("source"), r["origin"], r["destination"],
+                r["depart_date"], r.get("return_date"))
+            air = " + ".join(
+                f'<a href="{u}">{n}</a>' if u else n for n, u in link) \
+                or html.escape(r.get("source") or "")
+            dd = (r["depart_date"].strftime("%d-%m-%Y")
+                  if r["depart_date"] else "flexible")
+            rd = "—"  # fixed-date single watches: return not tracked per row
+            body = (
+                f"<p>{html.escape(r['origin'])} → "
+                f"{html.escape(r['destination'])}</p>"
+                f"<table border='1' cellpadding='6' cellspacing='0'>"
+                f"<tr><th>Linie</th><th>Wylot</th><th>Powrót</th>"
+                f"<th>Cena</th></tr>"
+                f"<tr>"
+                f"<td>{air}</td>"
+                f"<td>{dd}{' · ' + out_t if out_t else ''}</td>"
+                f"<td>{rd}</td>"
+                f"<td><strong>{r['price']} {r['currency']}</strong> "
+                f"(cel {r['target_price']})</td>"
+                f"</tr></table>")
             try:
                 send_email(subject, body, recipients=r["notify_emails"])
             except Exception as exc:

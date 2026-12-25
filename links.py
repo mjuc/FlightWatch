@@ -3,6 +3,7 @@
 Each builder takes route + dates and returns a URL that opens the airline's
 site with the flight(s) ready to book. URL shapes can drift — keep them here.
 """
+import re
 
 
 def ryanair(origin, dest, depart, ret=None):
@@ -35,6 +36,25 @@ def wizz(origin, dest, depart, ret=None):
 
 _BUILDERS = {"ryanair": ryanair, "wizz": wizz}
 _LABEL = {"ryanair": "Ryanair", "wizz": "Wizz Air"}
+
+_TIME_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
+
+
+def first_time(text):
+    """First 'HH:MM' in a string ('Ryanair FR1234 06:10-09:20' -> '06:10')."""
+    m = _TIME_RE.search(text or "")
+    return m.group(0) if m else None
+
+
+def leg_times(itinerary):
+    """Departure times for the legs of an itinerary string ('A t1 | B t2').
+
+    Returns (out_time, ret_time); either may be None.
+    """
+    legs = [leg.strip() for leg in (itinerary or "").split("|")]
+    out = first_time(legs[0]) if legs else None
+    ret = first_time(legs[1]) if len(legs) > 1 else None
+    return out, ret
 
 
 def airline_name(source):

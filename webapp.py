@@ -11,16 +11,9 @@ from db import connect, init_db
 from monthnames import month_label, month_options, resolve_month
 from monthwatcher import scan_watch_by_id
 from planner import scan
-from links import airline_name, book_links
+from links import airline_name, book_links, leg_times
 
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}")
-
-
-def _leg_time(leg):
-    """Extract 'HH:MM' from an itinerary leg like 'Wizz 16:30' or
-    'Ryanair FR1234 06:10-09:20' (first time found)."""
-    m = re.search(r"\b\d{1,2}:\d{2}\b", leg or "")
-    return m.group(0) if m else None
 
 
 def norm_emails(raw):
@@ -173,10 +166,7 @@ def planner_scan(
 
     # decorate with airline name/booking links and departure times
     for o in options:
-        itin = o.get("itinerary") or ""
-        legs = [leg.strip() for leg in itin.split("|")]
-        o["depart_time"] = _leg_time(legs[0]) if legs else None
-        o["ret_time"] = _leg_time(legs[1]) if len(legs) > 1 else None
+        o["depart_time"], o["ret_time"] = leg_times(o.get("itinerary"))
         o["book_links"] = book_links(
             source, o["origin"], o["destination"],
             date.fromisoformat(o["depart"]), date.fromisoformat(o["return"]))
@@ -286,10 +276,7 @@ def month_results(request: Request, watch_id: int):
 
     # decorate with airline display name, booking URL and departure times
     for o in options:
-        itin = o.get("itinerary") or ""
-        legs = [leg.strip() for leg in itin.split("|")]
-        o["depart_time"] = _leg_time(legs[0]) if legs else None
-        o["ret_time"] = _leg_time(legs[1]) if len(legs) > 1 else None
+        o["depart_time"], o["ret_time"] = leg_times(o.get("itinerary"))
         o["airline_names"] = airline_name(o["source"])
         o["book_links"] = book_links(
             o["source"], o["origin"], o["destination"],

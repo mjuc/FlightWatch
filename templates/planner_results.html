@@ -15,7 +15,7 @@
         <td><strong>{{ o.total }} PLN</strong></td>
         <td>
         {% for name, url in o.book_links %}
-        <a href="{{ url }}" target="_blank" rel="noopener">{{ name }}</a>{% if not loop.last %} + {% endif %}
+        <a href="{{ url }}" target="_blank" rel="noopener">{{ name }}</a>{% if not loop.last %}<br>+ {% endif %}
         {% endfor %}
         </td>
         <td>
