@@ -22,15 +22,18 @@ def ryanair(origin, dest, depart, ret=None):
 def wizz(origin, dest, depart, ret=None):
     """Wizz Air booking deep-link.
 
-    The old hash-based /en-gb/flights/book#/booking/... URL loads an empty
-    app now — the current deep-link is the select-flight path
-    (segments: origin/dest/dateOut[/dateIn]/adults/children/infants/?).
+    Lands one step before flight selection so the passenger count can be
+    adjusted before continuing. Older variants:
+      /en-gb/flights/book#/booking/...            – dead SPA hash route
+      /en-gb/booking/select-flight/.../1/0/0      – locks 1 adult (pax tail)
+    Current: /en-gb/booking/select-flight/{org}/{dst}/{dateOut}[/{dateIn}]
+    — the app opens the route/day preselected and lets the passenger config
+    be changed before continuing.
     """
     url = (f"https://www.wizzair.com/en-gb/booking/select-flight/"
            f"{origin}/{dest}/{depart.isoformat()}")
     if ret:
         url += f"/{ret.isoformat()}"
-    url += "/1/0/0"
     return url
 
 
