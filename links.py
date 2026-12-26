@@ -40,6 +40,22 @@ def wizz(origin, dest, depart, ret=None):
 _BUILDERS = {"ryanair": ryanair, "wizz": wizz}
 _LABEL = {"ryanair": "Ryanair", "wizz": "Wizz Air"}
 
+
+def google(origin, dest, depart, ret=None):
+    """Google Flights deep-link for an arbitrary carrier pair (route+dates,
+    one-way unless `ret`). Used for airline codes that have no direct
+    booking deep-link in here yet (LOT, KLM, Lufthansa, ...)."""
+    base = (f"https://www.google.com/travel/flights?q="
+            f"{origin}-to-{dest}-{depart.isoformat()}")
+    if ret:
+        base += f"-then-{dest}-to-{origin}-{ret.isoformat()}"
+    return base
+
+
+def airline_label(code):
+    """Any airline code -> display name via _LABEL, else neutral Google label."""
+    return _LABEL.get(code, "Google")
+
 _TIME_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
 
 
@@ -61,10 +77,13 @@ def leg_times(itinerary):
 
 
 def airline_name(source):
-    """'ryanair' / 'ryanair+wizz' -> display name(s)."""
+    """'ryanair' / 'ryanair+wizz' -> display name(s).
+
+    Unknown codes (google-fed carriers like LO/KL/LH) fall back to the
+    neutral 'Google' label — the name that actually books the itinerary."""
     if not source:
         return ""
-    return " + ".join(_LABEL.get(s.strip(), s.strip())
+    return " + ".join(airline_label(s.strip())
                       for s in source.split("+"))
 
 
@@ -74,16 +93,25 @@ def book_links(source, origin, dest, depart, ret=None):
     Returns [(airline_label, url), ...]:
       * same airline out+return -> one entry covering both legs
       * mixed ('ryanair+wizz')  -> two entries: outbound site, return site
-    Legs we cannot build a URL for are skipped.
+    Carriers without a dedicated deep-link builder (google-fed results:
+    LOT, KLM, Lufthansa, ...) route through the Google Flights search.
     """
     parts = [s.strip() for s in (source or "").split("+") if s.strip()]
     out_air = parts[0] if parts else None
     ret_air = parts[1] if len(parts) > 1 else out_air
     links = []
-    if out_air in _BUILDERS:
-        links.append((_LABEL[out_air],
-                      _BUILDERS[out_air](origin, dest, depart, ret)))
-    if ret and ret_air != out_air and ret_air in _BUILDERS:
-        links.append((_LABEL[ret_air],
-                      _BUILDERS[ret_air](dest, origin, ret)))
+    if out_air:
+        if out_air in _BUILDERS:
+            links.append((_LABEL[out_air],
+                          _BUILDERS[out_air](origin, dest, depart, ret)))
+        else:
+            links.append((airline_label(out_air),
+                          google(origin, dest, depart, ret)))
+    if ret and ret_air != out_air:
+        if ret_air in _BUILDERS:
+            links.append((_LABEL[ret_air],
+                          _BUILDERS[ret_air](dest, origin, ret)))
+        elif ret_air:
+            links.append((airline_label(ret_air),
+                          google(dest, origin, ret)))
     return links

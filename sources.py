@@ -72,9 +72,247 @@ def _wizz_month(origin, dest, month):
     return out
 
 
+# ---------- google ----------
+#
+# Uses the `fast-flights` library (protobuf `tfs` query -> Google Flights
+# page, parses the embedded AF_initDataCallback payload). Keyless, but Google
+# serves an EU-consent interstitial without a consent cookie, so the HTTP
+# client is shimmed below: consent cookie injected + curl_cffi kwarg/UA drift
+# smoothed over. One HTTP request per date (round-trip = 2), unlike the
+# whole-month endpoints above — callers pace it (see GOOGLE_PAUSE_S).
+# Price is Google's market aggregate for that day; the airline label comes
+# from the cheapest itinerary Google returns (may be a hub connection).
+
+_GOOGLE_CONSENT_COOKIE = "CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg"
+GOOGLE_PAUSE_S = 0.4
+
+
+def _google_browser_types():
+    try:
+        from curl_cffi.requests.impersonate import BrowserTypeLiteral
+        import typing
+        return set(typing.get_args(BrowserTypeLiteral))
+    except Exception:
+        return set()
+
+
+def _shim_google_client():
+    """Patch fast_flights.fetcher so requests work from a EU-consent region
+    and across curl_cffi versions (fast-flights wants 0.20-era kwargs)."""
+    import fast_flights.fetcher as ff
+    if getattr(ff, "_fw_google_shim", False):
+        return
+
+    try:
+        from curl_cffi.requests import Session
+    except ImportError as exc:
+        raise RuntimeError(
+            "curl_cffi is required for the google source "
+            "(pip install curl_cffi)") from exc
+
+    supported = _google_browser_types()
+    # newest -> oldest fallback for the underscore-named chrome_* targets
+    for cand in ("chrome142", "chrome136", "chrome131", "chrome136"):
+        if cand in supported:
+            fallback = cand
+            break
+    else:
+        fallback = None
+
+    class GoogleClient(Session):
+        """Consent cookie + tolerant kwargs for the fetcher's Client()."""
+
+        def __init__(self, **kw):
+            # kwarg drift: fast-flights passes curl_cffi>=0.20 args;
+            # older runtimes reject them.
+            for bad in ("impersonate_os", "referer", "cookie_store"):
+                kw.pop(bad, None)
+            # impersonation naming drift: 'chrome_145' (underscore) is newer
+            # than some curl_cffi releases support; map to nearest available.
+            imp = kw.get("impersonate")
+            if imp == "chrome_145":
+                kw["impersonate"] = fallback or imp
+            super().__init__(**kw)
+            self.cookies.set(
+                "SOCS", _GOOGLE_CONSENT_COOKIE, domain=".google.com")
+
+    ff.Client = GoogleClient
+    ff._fw_google_shim = True
+
+
+def _fmt_hm(pair):
+    """Google time pair -> 'HH:MM'.
+
+    Google drops trailing zero components and uses None for a leading zero:
+    [8] -> 08:00, [None, 31] -> 00:31, [18, 20] -> 18:20."""
+    try:
+        padded = [*(pair or []), None, None]
+        return f"{padded[0] or 0:02d}:{padded[1] or 0:02d}"
+    except Exception:
+        return ""
+
+
+def _parse_hhmm(dtime):
+    """fast-flights SimpleDatetime -> 'HH:MM'.
+
+    SimpleDatetime.time is a plain (hour, minute) tuple."""
+    try:
+        t = dtime.time
+        if isinstance(t, tuple):
+            return f"{t[0]:02d}:{t[1]:02d}"
+        return f"{t.hour:02d}:{t.minute:02d}"
+    except (AttributeError, IndexError):
+        return ""
+
+
+GOOGLE_PAUSE_S = 0.4            # between day requests (see monthwatcher too)
+GOOGLE_BOT_RETRY_S = (15, 40)   # backoff when Google serves "Verifying..."
+
+
+def _google_fetch_html(q):
+    """Fetch the Google Flights result HTML, distinguishing the transient
+    'Verifying...' bot-check page (85 KB shell, no ds:1 payload) from real
+    results. Returns html or None when Google refused (caller backs off)."""
+    from fast_flights.fetcher import fetch_flights_html, get_flights
+    html = fetch_flights_html(q)
+    if 'class="ds:1"' not in html:
+        return None
+    if "Verifying" in html[:5000]:
+        return None
+    return html
+
+
+def _google_parse(html):
+    """Parse the fetched html. Tries fast_flights' own parser first; when it
+    chokes on a price-less row (sold-out fare) falls back to a tolerant scan
+    of the same ds:1 payload."""
+    from fast_flights.parser import parse
+    try:
+        return parse(html)
+    except Exception:
+        return _google_parse_tolerant(html) or None
+
+
+def _google_parse_tolerant(html):
+    """Tolerant parser over the ds:1 payload, skipping unparsable rows."""
+    import json
+    import re
+
+    m = re.search(r'<script class="ds:1"[^>]*>(.*?)</script>', html,
+                  flags=re.S)
+    if not m:
+        return None
+    try:
+        data = m.group(1).split("data:", 1)[1].rsplit(",", 1)[0]
+        payload = json.loads(data)
+    except Exception:
+        return None
+    rows = (payload[3] or [None])[0]
+    if not rows:
+        return None
+    out = []
+    for k in rows:
+        try:
+            price = k[1][0][1]
+            flight = k[0]
+            airlines = flight[1] or ["?"]
+            segs = []
+            for sf in flight[2]:
+                segs.append({
+                    "from": sf[3],
+                    "dep": sf[8] or [],
+                })
+            out.append((price, airlines, segs))
+        except Exception:
+            continue
+    return out
+
+
+def _google_pair(origin, dest, day, currency="PLN"):
+    """One fast-flights one-way query for a single date.
+    Returns (cheapest price, itinerary string) or None.
+
+    Handles Google's transient bot-check ('Verifying...' shell) with a
+    bounded backoff — the same class of throttling Wizz's 503 was."""
+    import time
+
+    from fast_flights import FlightQuery, Passengers, create_query
+
+    _shim_google_client()
+
+    q = create_query(
+        flights=[FlightQuery(date=day.isoformat(),
+                             from_airport=origin, to_airport=dest)],
+        trip="one-way",
+        seat="economy",
+        passengers=Passengers(adults=1),
+        currency=currency,
+        language="en-US",
+    )
+
+    res = None
+    for attempt in range(len(GOOGLE_BOT_RETRY_S) + 1):
+        try:
+            html = _google_fetch_html(q)
+        except Exception:
+            html = None
+        if html is not None:
+            res = _google_parse(html)
+            if res is not None:
+                break
+        if attempt < len(GOOGLE_BOT_RETRY_S):
+            time.sleep(GOOGLE_BOT_RETRY_S[attempt])
+    if res is None:
+        return None
+
+    cheapest = None
+    for f in res:
+        if isinstance(f, tuple):
+            # tolerant-parser row: (price, airlines, segs[{from,dep}])
+            price, airlines, segs = f
+            times = [f"{s['from']} {_fmt_hm(s['dep'])}" for s in segs[:2]]
+            itin = " + ".join(times)
+            itin = f"{'/'.join(airlines[:2])} {itin}".strip()
+            if cheapest is None or price < cheapest[0]:
+                cheapest = (price, itin)
+            continue
+        price = getattr(f, "price", None)
+        if price is None:
+            continue
+        if cheapest is None or price < cheapest[0]:
+            airlines = getattr(f, "airlines", []) or ["?"]
+            segs = getattr(f, "flights", []) or []
+            times = [f"{s.from_airport.code} {_parse_hhmm(s.departure)}"
+                     for s in segs[:2]]
+            itin = " + ".join(times) if times else ""
+            itin = f"{'/'.join(airlines[:2])} {itin}".strip()
+            cheapest = (price, itin)
+    return cheapest
+
+
+def _google_month(origin, dest, month, currency="PLN"):
+    """day-by-day Google Flights scan -> {date: (price, itin, currency)}."""
+    import calendar
+    import time
+
+    y, m = map(int, month.split("-"))
+    ndays = calendar.monthrange(y, m)[1]
+    out = {}
+    for day in range(1, ndays + 1):
+        d = date(y, m, day)
+        got = _google_pair(origin, dest, d, currency)
+        if got is None:
+            continue
+        price, itin = got
+        out[d] = (float(price), itin or "Google", currency)
+        time.sleep(GOOGLE_PAUSE_S)
+    return out
+
+
 # ---------- dispatcher ----------
 
-_MONTH_FETCHERS = {"ryanair": _ryanair_month, "wizz": _wizz_month}
+_MONTH_FETCHERS = {"ryanair": _ryanair_month, "wizz": _wizz_month,
+                   "google": _google_month}
 
 
 def month_fares(source, origin, dest, month, currency="PLN"):

@@ -9,12 +9,13 @@ from sources import month_fares
 from links import book_links, leg_times
 from notifier import send_email
 
-SOURCES = ("ryanair", "wizz")
+SOURCES = ("ryanair", "wizz", "google")
 WEEKEND_DEPART = {4, 5}     # Fri, Sat  (short-hop fallback)
 WEEKEND_RETURN = {5, 6}     # Sat, Sun  (short-hop fallback)
 WEEKEND_DAYS = {5, 6}       # Sat, Sun  (Python weekday(): Mon=0)
 
 WIZZ_PAUSE_S = 0.4          # small pause between Wizz calls (avoid 503)
+GOOGLE_PAUSE_S = 0.5        # google: one req/day, avoid tripping rate limiting
 RETRIES = 2
 
 
@@ -30,6 +31,8 @@ def cached_month_fares(cache, source, origin, dest, month):
         return cache[key]
     if source == "wizz":
         time.sleep(WIZZ_PAUSE_S)
+    if source == "google":
+        time.sleep(GOOGLE_PAUSE_S)      # extra courtesy: req is per-date
     last_exc = None
     for attempt in range(RETRIES + 1):
         try:
