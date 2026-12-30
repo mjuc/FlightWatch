@@ -116,6 +116,11 @@ ALTER TABLE flightwatch.watches
     ADD COLUMN IF NOT EXISTS notify_emails TEXT;
 ALTER TABLE flightwatch.month_watches
     ADD COLUMN IF NOT EXISTS notify_emails TEXT;
+
+-- 2026-12-30: prices.currency was added to CREATE TABLE later than the
+-- deployed table was created; backfill it (history page reads it).
+ALTER TABLE flightwatch.prices
+    ADD COLUMN IF NOT EXISTS currency CHAR(3) DEFAULT 'PLN';
 """
 
 
