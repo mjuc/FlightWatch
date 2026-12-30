@@ -229,12 +229,13 @@ def _google_parse_tolerant(html):
     return out
 
 
-def _google_pair(origin, dest, day, currency="PLN"):
+def _google_pair(origin, dest, day, currency="PLN", max_stops=0):
     """One fast-flights one-way query for a single date.
     Returns (cheapest price, itinerary string) or None.
 
-    Handles Google's transient bot-check ('Verifying...' shell) with a
-    bounded backoff — the same class of throttling Wizz's 503 was."""
+    `max_stops`: maximum number of intermediate stops (0 = direct only,
+    None = any). Handles Google's transient bot-check ('Verifying...' shell)
+    with a bounded backoff — the same class of throttling Wizz's 503 was."""
     import time
 
     from fast_flights import FlightQuery, Passengers, create_query
@@ -244,7 +245,7 @@ def _google_pair(origin, dest, day, currency="PLN"):
     q = create_query(
         flights=[FlightQuery(date=day.isoformat(),
                              from_airport=origin, to_airport=dest,
-                             max_stops=0)],
+                             max_stops=max_stops)],
         trip="one-way",
         seat="economy",
         passengers=Passengers(adults=1),
@@ -272,7 +273,8 @@ def _google_pair(origin, dest, day, currency="PLN"):
         if isinstance(f, tuple):
             # tolerant-parser row: (price, airlines, segs[{from,dep}])
             price, airlines, segs = f
-            if len(segs) > 1:        # defensive: direct flights only
+            stops = len(segs) - 1
+            if max_stops is not None and stops > max_stops:
                 continue
             times = [f"{s['from']} {_fmt_hm(s['dep'])}" for s in segs]
             itin = " + ".join(times)
@@ -284,7 +286,8 @@ def _google_pair(origin, dest, day, currency="PLN"):
         if price is None:
             continue
         segs = getattr(f, "flights", []) or []
-        if len(segs) > 1:            # defensive: direct flights only
+        stops = len(segs) - 1
+        if max_stops is not None and stops > max_stops:
             continue
         if cheapest is None or price < cheapest[0]:
             airlines = getattr(f, "airlines", []) or ["?"]
@@ -296,7 +299,7 @@ def _google_pair(origin, dest, day, currency="PLN"):
     return cheapest
 
 
-def _google_month(origin, dest, month, currency="PLN"):
+def _google_month(origin, dest, month, currency="PLN", max_stops=0):
     """day-by-day Google Flights scan -> {date: (price, itin, currency)}."""
     import calendar
     import time
@@ -306,7 +309,7 @@ def _google_month(origin, dest, month, currency="PLN"):
     out = {}
     for day in range(1, ndays + 1):
         d = date(y, m, day)
-        got = _google_pair(origin, dest, d, currency)
+        got = _google_pair(origin, dest, d, currency, max_stops=max_stops)
         if got is None:
             continue
         price, itin = got
@@ -321,10 +324,17 @@ _MONTH_FETCHERS = {"ryanair": _ryanair_month, "wizz": _wizz_month,
                    "google": _google_month}
 
 
-def month_fares(source, origin, dest, month, currency="PLN"):
+def month_fares(source, origin, dest, month, currency="PLN", max_stops=0):
+    """Whole-month cheapest-per-day fares for one route.
+
+    `max_stops` applies to the google source only (Ryanair/Wizz adapters
+    return direct flights only anyway — the whole-month endpoints are
+    built around non-stop day fares)."""
     fn = _MONTH_FETCHERS[source]
     if source == "ryanair":
         return fn(origin, dest, month, currency)
+    if source == "google":
+        return fn(origin, dest, month, currency, max_stops=max_stops)
     return fn(origin, dest, month)
 
 

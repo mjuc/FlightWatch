@@ -21,7 +21,8 @@ def next_month(month: str) -> str:
     return f"{y + (m == 12):04d}-{m % 12 + 1:02d}"
 
 
-def _scan_route(origins, destination, month, duration, source, use_cache=True):
+def _scan_route(origins, destination, month, duration, source,
+                max_stops=0, use_cache=True):
     """Scan one destination: cheapest date pairs for every origin.
     Cached per route (the cache holds UNFILTERED results — weekend /
     target-price filters are applied afterwards so the cache stays valid)."""
@@ -31,10 +32,11 @@ def _scan_route(origins, destination, month, duration, source, use_cache=True):
             cur.execute("""
                 SELECT results FROM flightwatch.planner_scans
                 WHERE origins=%s AND destination=%s AND month=%s
-                AND duration_days=%s AND source=%s
+                AND duration_days=%s AND source=%s AND max_stops=%s
                 AND scanned_at > now() - make_interval(mins => %s)
                 ORDER BY scanned_at DESC LIMIT 1
-            """, (key_origins, destination, month, duration, source, CACHE_MINUTES))
+            """, (key_origins, destination, month, duration, source,
+                  max_stops, CACHE_MINUTES))
             row = cur.fetchone()
             if row:
                 return row[0]
@@ -44,9 +46,12 @@ def _scan_route(origins, destination, month, duration, source, use_cache=True):
         ret_month = next_month(month)
         for origin in origins:
             try:
-                out_map = month_fares(source, origin, destination, month)
-                ret_map = month_fares(source, destination, origin, ret_month)
-                ret_map |= month_fares(source, destination, origin, month)
+                out_map = month_fares(source, origin, destination, month,
+                                      max_stops=max_stops)
+                ret_map = month_fares(source, destination, origin, ret_month,
+                                      max_stops=max_stops)
+                ret_map |= month_fares(source, destination, origin, month,
+                                       max_stops=max_stops)
             except Exception as exc:      # Wizz: ValidationError InvalidMarket = route not served
                 print(f"[skip] {origin}->{destination}: {exc}")
                 skipped.append(origin)
@@ -76,26 +81,31 @@ def _scan_route(origins, destination, month, duration, source, use_cache=True):
 
         cur.execute("""
             INSERT INTO flightwatch.planner_scans
-                (origins, destination, month, duration_days, source, results)
-            VALUES (%s, %s, %s, %s, %s, %s)
+                (origins, destination, month, duration_days, source,
+                 max_stops, results)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
         """, (key_origins, destination, month, duration, source,
-            json.dumps(options)))
+            max_stops, json.dumps(options)))
         return options
 
 
 def scan(origins, destinations, month, duration, source,
-         weekend_only=False, target_price=None, use_cache=True):
+         weekend_only=False, target_price=None, max_stops=0,
+         use_cache=True):
     """Cheapest date pairs for origins x destinations, sorted by total.
 
     Same filters as month watches:
       * weekend_only  – at least one interior day on Sat/Sun
         (same weekend_ok() rule as monthwatcher)
       * target_price  – keep only options at or below the target
+      * max_stops     – 0 = direct only (google source; the Ryanair/Wizz
+        adapters only ever return direct day fares anyway)
     """
     options = []
     for dest in destinations:
         options.extend(_scan_route(
-            origins, dest, month, duration, source, use_cache=use_cache))
+            origins, dest, month, duration, source, max_stops=max_stops,
+            use_cache=use_cache))
 
     if weekend_only:
         options = [o for o in options

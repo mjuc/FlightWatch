@@ -19,14 +19,14 @@ GOOGLE_PAUSE_S = 0.5        # google: one req/day, avoid tripping rate limiting
 RETRIES = 2
 
 
-def cached_month_fares(cache, source, origin, dest, month):
+def cached_month_fares(cache, source, origin, dest, month, max_stops=0):
     """Memoised month_fares() for the duration of one scan.
 
     The origin x destination loop asks for the same (source, route, month)
     several times; caching cuts the number of Wizz/Ryanair calls (and the
     risk of Wizz 503 rate limiting) by roughly x4.
     """
-    key = (source, origin, dest, month)
+    key = (source, origin, dest, month, max_stops)
     if key in cache:
         return cache[key]
     if source == "wizz":
@@ -36,7 +36,8 @@ def cached_month_fares(cache, source, origin, dest, month):
     last_exc = None
     for attempt in range(RETRIES + 1):
         try:
-            cache[key] = month_fares(source, origin, dest, month)
+            cache[key] = month_fares(source, origin, dest, month,
+                                     max_stops=max_stops)
             return cache[key]
         except Exception as exc:
             last_exc = exc
@@ -81,6 +82,9 @@ def scan_watch(w, cur):
     ret_month = next_month(w["month"])
     dur = w["duration_days"]
     cur_currency = w["currency"] or "PLN"
+    max_stops = w.get("max_stops")
+    if max_stops is None:
+        max_stops = 0
 
     options = []
     cache = {}
@@ -92,8 +96,10 @@ def scan_watch(w, cur):
         if key in return_cache:
             return return_cache[key]
         try:
-            rm = cached_month_fares(cache, source, dest, o2, ret_month)
-            rm = rm | cached_month_fares(cache, source, dest, o2, w["month"])
+            rm = cached_month_fares(cache, source, dest, o2, ret_month,
+                                    max_stops)
+            rm = rm | cached_month_fares(cache, source, dest, o2,
+                                         w["month"], max_stops)
         except Exception as exc:
             print(f"[skip] {source} {dest}->{o2}: {exc}")
             rm = {}
@@ -104,7 +110,8 @@ def scan_watch(w, cur):
         for o in origins:
             for dest in dests:
                 try:
-                    out_map = cached_month_fares(cache, source, o, dest, w["month"])
+                    out_map = cached_month_fares(cache, source, o, dest,
+                                                 w["month"], max_stops)
                 except Exception as exc:
                     print(f"[skip] {source} {o}->{dest}: {exc}")
                     continue
@@ -250,7 +257,8 @@ def scan_watch_by_id(watch_id):
     connection. Returns (ok, message)."""
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT id, origins, destinations, month, duration_days, "
-                    "weekend_only, target_price, currency, notify_emails "
+                    "weekend_only, target_price, currency, notify_emails, "
+                    "max_stops "
                     "FROM flightwatch.month_watches "
                     "WHERE id=%s", (watch_id,))
         row = cur.fetchone()
@@ -267,7 +275,8 @@ def main():
     total_new = 0
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT id, origins, destinations, month, duration_days, "
-                    "weekend_only, target_price, currency, notify_emails "
+                    "weekend_only, target_price, currency, notify_emails, "
+                    "max_stops "
                     "FROM flightwatch.month_watches "
                     "WHERE active")
         cols = [c.name for c in cur.description]

@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS flightwatch.month_watches (
     month CHAR(7) NOT NULL,            -- "YYYY-MM"
     duration_days INT NOT NULL DEFAULT 3,
     weekend_only BOOLEAN DEFAULT FALSE,
+    max_stops INT NOT NULL DEFAULT 0,
     target_price DECIMAL(8,2) NOT NULL,
     currency CHAR(3) DEFAULT 'PLN',
     notify_emails TEXT,
@@ -121,6 +122,13 @@ ALTER TABLE flightwatch.month_watches
 -- deployed table was created; backfill it (history page reads it).
 ALTER TABLE flightwatch.prices
     ADD COLUMN IF NOT EXISTS currency CHAR(3) DEFAULT 'PLN';
+
+-- 2026-12-30: max_stops (0 = direct only, applies to google source).
+-- Same drift story: CREATE TABLE is IF NOT EXISTS, deployed table predates it.
+ALTER TABLE flightwatch.month_watches
+    ADD COLUMN IF NOT EXISTS max_stops INT NOT NULL DEFAULT 0;
+ALTER TABLE flightwatch.planner_scans
+    ADD COLUMN IF NOT EXISTS max_stops INT NOT NULL DEFAULT 0;
 """
 
 

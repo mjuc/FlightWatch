@@ -160,12 +160,14 @@ def planner_scan(
     source: str = Form("ryanair"),
     weekend_only: bool = Form(False),
     target_price: float | None = Form(None),
+    max_stops: int = Form(0),
 ):
     origin_list = [o.strip().upper() for o in origins.replace(" ", ",").split(",") if o.strip()]
     dest_list = [d.strip().upper() for d in destination.replace(" ", ",").split(",") if d.strip()]
     month = safe_month(month)
     options = scan(origin_list, dest_list, month, duration, source,
-                   weekend_only=weekend_only, target_price=target_price)
+                   weekend_only=weekend_only, target_price=target_price,
+                   max_stops=max(0, max_stops))
 
     # decorate with airline name/booking links and departure times
     for o in options:
@@ -177,7 +179,7 @@ def planner_scan(
         "options": options, "month": month, "duration": duration,
         "origins": ",".join(origin_list), "destination": ",".join(dest_list),
         "source": source, "weekend_only": weekend_only,
-        "target_price": target_price,
+        "target_price": target_price, "max_stops": max(0, max_stops),
     })
 
 
@@ -228,6 +230,7 @@ def month_add(
     duration_days: int = Form(3),
     target_price: float = Form(...),
     weekend_only: bool = Form(False),
+    max_stops: int = Form(0),
     currency: str = Form("PLN"),
     notify_emails: str = Form(""),
 ):
@@ -238,11 +241,11 @@ def month_add(
         cur.execute("""
             INSERT INTO flightwatch.month_watches
                 (origins, destinations, month, duration_days, weekend_only,
-                target_price, currency, notify_emails)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                max_stops, target_price, currency, notify_emails)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
         """, (norm(origins), norm(destinations), month, duration_days,
-            weekend_only, target_price, currency, emails))
+            weekend_only, max(0, max_stops), target_price, currency, emails))
         watch_id = cur.fetchone()[0]
     # scan the brand-new watch right away, in the background so the redirect
     # isn't blocked by the (slow) Wizz/Ryanair scan
