@@ -21,7 +21,12 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.flightwatch.rule=Host(`flightwatch.homelab.home.arpa`)
-      - traefik.http.routers.flightwatch.entrypoints=web   # match your other LAN-only services (HA, grafana use web, not websecure)
+      # HTTPS only via the homelab wildcard cert (*.homelab.home.arpa) that
+      # Traefik already mounts (certs/ca/homelab-wild.crt + tls.yml default
+      # store); same pattern as vaultwarden/paperless/ntfy in the main compose.
+      # Plain HTTP :80 is not routed — no redirect by design.
+      - traefik.http.routers.flightwatch.entrypoints=websecure
+      - traefik.http.routers.flightwatch.tls=true
       - traefik.http.services.flightwatch.loadbalancer.server.port=8000
 
   ofelia:
