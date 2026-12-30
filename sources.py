@@ -31,7 +31,7 @@ def _ryanair_month(origin, dest, month, currency="PLN"):
         # in flight.time; keep a flightNumber when present
         dep_iso = fare.get("departureDate") or ""
         hh = dep_iso[11:16] if len(dep_iso) >= 16 else \
-             (fl.get("time") or [""])[0]
+            (fl.get("time") or [""])[0]
         num = str(fl.get("flightNumber", "") or "").strip()
         itin = (f"Ryanair {num} {hh}".rstrip() if num
                 else f"Ryanair {hh}".strip())
@@ -200,7 +200,7 @@ def _google_parse_tolerant(html):
     import re
 
     m = re.search(r'<script class="ds:1"[^>]*>(.*?)</script>', html,
-                  flags=re.S)
+                flags=re.S)
     if not m:
         return None
     try:
@@ -244,8 +244,8 @@ def _google_pair(origin, dest, day, currency="PLN", max_stops=0):
 
     q = create_query(
         flights=[FlightQuery(date=day.isoformat(),
-                             from_airport=origin, to_airport=dest,
-                             max_stops=max_stops)],
+                            from_airport=origin, to_airport=dest,
+                            max_stops=max_stops)],
         trip="one-way",
         seat="economy",
         passengers=Passengers(adults=1),
@@ -292,7 +292,7 @@ def _google_pair(origin, dest, day, currency="PLN", max_stops=0):
         if cheapest is None or price < cheapest[0]:
             airlines = getattr(f, "airlines", []) or ["?"]
             times = [f"{s.from_airport.code} {_parse_hhmm(s.departure)}"
-                     for s in segs]
+                    for s in segs]
             itin = " + ".join(times) if times else ""
             itin = f"{'/'.join(airlines[:2])} {itin}".strip()
             cheapest = (price, itin)
@@ -321,7 +321,7 @@ def _google_month(origin, dest, month, currency="PLN", max_stops=0):
 # ---------- dispatcher ----------
 
 _MONTH_FETCHERS = {"ryanair": _ryanair_month, "wizz": _wizz_month,
-                   "google": _google_month}
+                "google": _google_month}
 
 # every airline source the app knows about (month watches scan all of them)
 ALL_SOURCES = ("ryanair", "wizz", "google")

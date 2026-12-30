@@ -161,7 +161,7 @@ def main():
             subject = (f"✈️ {r['origin']}→{r['destination']} "
                     f"{r['depart_date'] or ''}: {r['price']}{r['currency']}")
             out_t = (leg_times(r["outbound_flight"])[0]
-                     if r["outbound_flight"] else "")
+                    if r["outbound_flight"] else "")
             link = book_links(
                 r.get("source"), r["origin"], r["destination"],
                 r["depart_date"], r.get("return_date"))
@@ -169,7 +169,7 @@ def main():
                 f'<a href="{u}">{n}</a>' if u else n for n, u in link) \
                 or html.escape(r.get("source") or "")
             dd = (r["depart_date"].strftime("%d-%m-%Y")
-                  if r["depart_date"] else "flexible")
+                if r["depart_date"] else "flexible")
             rd = "—"  # fixed-date single watches: return not tracked per row
             body = (
                 f"<p>{html.escape(r['origin'])} → "

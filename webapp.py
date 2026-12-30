@@ -204,8 +204,8 @@ def planner_scan(
     dest_list = [d.strip().upper() for d in destination.replace(" ", ",").split(",") if d.strip()]
     month = safe_month(month)
     options = scan(origin_list, dest_list, month, duration,
-                   weekend_only=weekend_only, target_price=target_price,
-                   max_stops=max(0, max_stops))
+                weekend_only=weekend_only, target_price=target_price,
+                max_stops=max(0, max_stops))
 
     # decorate each option with the airline that produced it
     for o in options:

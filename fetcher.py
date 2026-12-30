@@ -11,7 +11,7 @@ FIXED_WINDOW = int(os.environ.get("FIXED_WINDOW_DAYS", 14))
 
 
 def search_options(origin, destination, depart_date, return_date=None,
-                   currency="PLN"):
+                currency="PLN"):
     """Search EVERY airline source for the fixed dates -> list of options
     sorted by price. Used by the web form: user picks one option, then it
     becomes a watch with that airline's `source`."""

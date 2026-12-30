@@ -37,7 +37,7 @@ def cached_month_fares(cache, source, origin, dest, month, max_stops=0):
     for attempt in range(RETRIES + 1):
         try:
             cache[key] = month_fares(source, origin, dest, month,
-                                     max_stops=max_stops)
+                                    max_stops=max_stops)
             return cache[key]
         except Exception as exc:
             last_exc = exc
@@ -99,7 +99,7 @@ def scan_watch(w, cur):
             rm = cached_month_fares(cache, source, dest, o2, ret_month,
                                     max_stops)
             rm = rm | cached_month_fares(cache, source, dest, o2,
-                                         w["month"], max_stops)
+                                        w["month"], max_stops)
         except Exception as exc:
             print(f"[skip] {source} {dest}->{o2}: {exc}")
             rm = {}
@@ -111,7 +111,7 @@ def scan_watch(w, cur):
             for dest in dests:
                 try:
                     out_map = cached_month_fares(cache, source, o, dest,
-                                                 w["month"], max_stops)
+                                                w["month"], max_stops)
                 except Exception as exc:
                     print(f"[skip] {source} {o}->{dest}: {exc}")
                     continue
@@ -206,9 +206,9 @@ def scan_one(conn, cur, w):
             rd = o["return_"].strftime("%d-%m-%Y") if hasattr(o["return_"], "strftime") \
                 else date.fromisoformat(o["return_"]).strftime("%d-%m-%Y")
         links = book_links(o["source"], o["origin"], o["destination"],
-                           o["depart"] if hasattr(o["depart"], "isoformat")
-                           else date.fromisoformat(o["depart"]),
-                           (o["return_"] if hasattr(o["return_"], "isoformat")
+                        o["depart"] if hasattr(o["depart"], "isoformat")
+                        else date.fromisoformat(o["depart"]),
+                        (o["return_"] if hasattr(o["return_"], "isoformat")
                             else date.fromisoformat(o["return_"])) if o["return_"] else None)
         air = " + ".join(
             f'<a href="{u}">{html.escape(n)}</a>' if u else html.escape(n)
@@ -234,8 +234,8 @@ def scan_one(conn, cur, w):
         + "".join(rows) +
         f"</table>"
         + (f"<p style='color:#666;font-size:0.85em'>"
-           f"Pozostałe {len(new) - 25} ofert w wynikach na stronie.</p>"
-           if len(new) > 25 else ""))
+        f"Pozostałe {len(new) - 25} ofert w wynikach na stronie.</p>"
+        if len(new) > 25 else ""))
     # Commit scan results + alert rows BEFORE trying to send mail,
     # so a mail failure can never roll back the scan data.
     conn.commit()

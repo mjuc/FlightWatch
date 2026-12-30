@@ -40,7 +40,7 @@ def _scan_route(origins, destination, month, duration, sources,
                 AND scanned_at > now() - make_interval(mins => %s)
                 ORDER BY scanned_at DESC LIMIT 1
             """, (key_origins, destination, month, duration, cache_source,
-                  max_stops, CACHE_MINUTES))
+                max_stops, CACHE_MINUTES))
             row = cur.fetchone()
             if row:
                 return row[0]
@@ -51,11 +51,11 @@ def _scan_route(origins, destination, month, duration, sources,
             for origin in origins:
                 try:
                     out_map = month_fares(source, origin, destination, month,
-                                          max_stops=max_stops)
+                                        max_stops=max_stops)
                     ret_map = month_fares(source, destination, origin,
-                                          ret_month, max_stops=max_stops)
+                                        ret_month, max_stops=max_stops)
                     ret_map |= month_fares(source, destination, origin,
-                                           month, max_stops=max_stops)
+                                        month, max_stops=max_stops)
                 except Exception as exc:      # Wizz: ValidationError InvalidMarket = route not served
                     print(f"[skip] {source} {origin}->{destination}: {exc}")
                     continue
@@ -86,16 +86,16 @@ def _scan_route(origins, destination, month, duration, sources,
         cur.execute("""
             INSERT INTO flightwatch.planner_scans
                 (origins, destination, month, duration_days, source,
-                 max_stops, results)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-        """, (key_origins, destination, month, duration, cache_source,
+                max_stops, results)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+    """, (key_origins, destination, month, duration, cache_source,
             max_stops, json.dumps(options)))
         return options
 
 
 def scan(origins, destinations, month, duration, sources=None,
-         weekend_only=False, target_price=None, max_stops=0,
-         use_cache=True):
+        weekend_only=False, target_price=None, max_stops=0,
+        use_cache=True):
     """Cheapest date pairs for origins x destinations, sorted by total.
 
     Queries ALL airline sources (unless `sources` is given); each option is
@@ -118,8 +118,8 @@ def scan(origins, destinations, month, duration, sources=None,
 
     if weekend_only:
         options = [o for o in options
-                   if weekend_ok(date.fromisoformat(o["depart"]),
-                                 date.fromisoformat(o["return"]))]
+                if weekend_ok(date.fromisoformat(o["depart"]),
+                                date.fromisoformat(o["return"]))]
     if target_price is not None:
         options = [o for o in options if o["total"] <= float(target_price)]
 

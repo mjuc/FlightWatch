@@ -10,10 +10,10 @@ def ryanair(origin, dest, depart, ret=None):
     """Ryanair booking deep-link (route + dates; departure time is picked
     on their site from the day's flights)."""
     url = (f"https://www.ryanair.com/pl/pl/trip/flights/select?"
-           f"adults=1&teens=0&children=0&infants=0"
-           f"&dateOut={depart.isoformat()}&connectedFlights=0"
-           f"&originIata={origin}&destinationIata={dest}"
-           f"&promoCode=&isConnectedOneWay=false")
+        f"adults=1&teens=0&children=0&infants=0"
+        f"&dateOut={depart.isoformat()}&connectedFlights=0"
+        f"&originIata={origin}&destinationIata={dest}"
+        f"&promoCode=&isConnectedOneWay=false")
     if ret:
         url += f"&dateIn={ret.isoformat()}"
     return url
@@ -24,14 +24,14 @@ def wizz(origin, dest, depart, ret=None):
 
     Lands one step before flight selection so the passenger count can be
     adjusted before continuing. Older variants:
-      /en-gb/flights/book#/booking/...            – dead SPA hash route
-      /en-gb/booking/select-flight/.../1/0/0      – locks 1 adult (pax tail)
+    /en-gb/flights/book#/booking/...            – dead SPA hash route
+    /en-gb/booking/select-flight/.../1/0/0      – locks 1 adult (pax tail)
     Current: /en-gb/booking/select-flight/{org}/{dst}/{dateOut}[/{dateIn}]
     — the app opens the route/day preselected and lets the passenger config
     be changed before continuing.
     """
     url = (f"https://www.wizzair.com/en-gb/booking/select-flight/"
-           f"{origin}/{dest}/{depart.isoformat()}")
+        f"{origin}/{dest}/{depart.isoformat()}")
     if ret:
         url += f"/{ret.isoformat()}"
     return url
@@ -84,7 +84,7 @@ def airline_name(source):
     if not source:
         return ""
     return " + ".join(airline_label(s.strip())
-                      for s in source.split("+"))
+                    for s in source.split("+"))
 
 
 def book_links(source, origin, dest, depart, ret=None):
@@ -103,15 +103,15 @@ def book_links(source, origin, dest, depart, ret=None):
     if out_air:
         if out_air in _BUILDERS:
             links.append((_LABEL[out_air],
-                          _BUILDERS[out_air](origin, dest, depart, ret)))
+                        _BUILDERS[out_air](origin, dest, depart, ret)))
         else:
             links.append((airline_label(out_air),
-                          google(origin, dest, depart, ret)))
+                        google(origin, dest, depart, ret)))
     if ret and ret_air != out_air:
         if ret_air in _BUILDERS:
             links.append((_LABEL[ret_air],
-                          _BUILDERS[ret_air](dest, origin, ret)))
+                        _BUILDERS[ret_air](dest, origin, ret)))
         elif ret_air:
             links.append((airline_label(ret_air),
-                          google(dest, origin, ret)))
+                        google(dest, origin, ret)))
     return links
