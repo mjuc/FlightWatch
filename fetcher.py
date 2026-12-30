@@ -3,10 +3,45 @@ import time
 from datetime import date, timedelta
 
 from db import connect, init_db
-from sources import fetch_price
+from sources import ALL_SOURCES, fetch_price, day_fares
+from currency import convert
 
 SCAN_DELAY = float(os.environ.get("SCAN_DELAY_SEC", 3))
 FIXED_WINDOW = int(os.environ.get("FIXED_WINDOW_DAYS", 14))
+
+
+def search_options(origin, destination, depart_date, return_date=None,
+                   currency="PLN"):
+    """Search EVERY airline source for the fixed dates -> list of options
+    sorted by price. Used by the web form: user picks one option, then it
+    becomes a watch with that airline's `source`."""
+    opts = []
+    for src in ALL_SOURCES:
+        try:
+            out = day_fares(src, origin, destination, depart_date, currency)
+            if out is None:
+                continue
+            out_p = convert(out[0], out[2], currency)
+            if return_date:
+                ret = day_fares(src, destination, origin, return_date, currency)
+                if ret is None:
+                    continue
+                ret_p = convert(ret[0], ret[2], currency)
+                total = round(out_p + ret_p, 2)
+                itin = f"{out[1]} | {ret[1]}"
+            else:
+                total = out_p
+                itin = out[1]
+            opts.append(dict(
+                source=src, origin=origin, destination=destination,
+                depart_date=depart_date, return_date=return_date,
+                price=total, currency=currency, itinerary=itin,
+            ))
+        except Exception as exc:
+            print(f"[warn] {src} {origin}->{destination}: {exc}")
+            continue
+    opts.sort(key=lambda o: o["price"])
+    return opts
 
 
 def scan_dates(watch):

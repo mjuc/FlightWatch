@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Znalezione loty: {{ origin }} → {{ destination }}</h1>
+<p>
+{{ d(depart_date) }}{% if return_date %} → {{ d(return_date) }}{% else %} (w jedną stronę){% endif %}
+· cel: {{ target_price }} {{ currency }}
+</p>
+<p><a href="/watches">← nowa obserwacja</a></p>
+
+{% if options %}
+<p>Wybierz lot, który chcesz obserwować:</p>
+<table>
+    <tbody>
+    <tr><th>Linie</th><th>Wylot</th><th>Powrót</th><th>Cena</th><th>Lot</th><th></th></tr>
+    {% for o in options %}
+    <tr {% if o.price <= target_price %}style="background:#e8f5e9"{% endif %}>
+        <td>
+        {% for name, url in o.book_links %}
+        <a href="{{ url }}" target="_blank" rel="noopener">{{ name }}</a>{% if not loop.last %}<br>+ {% endif %}
+        {% endfor %}
+        {% if not o.book_links %}{{ o.airline_names or o.source }}{% endif %}
+        </td>
+        <td>{{ o.origin }} {{ d(o.depart_date) }}{% if o.depart_time %} · {{ o.depart_time }}{% endif %}</td>
+        <td>{% if o.return_date %}{{ o.destination }} {{ d(o.return_date) }}{% if o.ret_time %} · {{ o.ret_time }}{% endif %}{% else %}—{% endif %}</td>
+        <td><strong>{{ o.price }} {{ o.currency }}</strong></td>
+        <td>{{ o.itinerary }}</td>
+        <td>
+        <form class="inline" method="post" action="/watches">
+            <input type="hidden" name="origin" value="{{ o.origin }}">
+            <input type="hidden" name="destination" value="{{ o.destination }}">
+            <input type="hidden" name="depart_date" value="{{ o.depart_date.isoformat() }}">
+            {% if o.return_date %}<input type="hidden" name="return_date" value="{{ o.return_date.isoformat() }}">{% endif %}
+            <input type="hidden" name="source" value="{{ o.source }}">
+            <input type="hidden" name="target_price" value="{{ target_price }}">
+            <input type="hidden" name="currency" value="{{ o.currency }}">
+            <input type="hidden" name="notify_emails" value="{{ notify_emails }}">
+            <button type="submit">obserwuj</button>
+        </form>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>Nie znaleziono lotów dla podanych kryteriów.</p>
+{% endif %}
+{% endblock %}

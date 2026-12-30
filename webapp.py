@@ -12,6 +12,7 @@ from monthnames import month_label, month_options, resolve_month
 from monthwatcher import scan_watch_by_id
 from planner import scan
 from links import airline_name, book_links, leg_times
+from fetcher import search_options
 
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}")
 
@@ -93,6 +94,44 @@ def watches(request: Request):
     for w in watches:
         w["source_label"] = airline_name(w["source"])
     return templates.TemplateResponse(request, "watches.html", {"watches": watches})
+
+
+@app.post("/watches/search")
+def watches_search(
+    request: Request,
+    origin: str = Form(...),
+    destination: str = Form(...),
+    depart_date: date = Form(...),
+    return_date: date | None = Form(None),
+    target_price: float = Form(...),
+    currency: str = Form("PLN"),
+    notify_emails: str = Form(""),
+):
+    """Search every airline for the fixed dates, let the user pick a flight.
+
+    The user does not choose an airline up front — we query all sources and
+    present the found options; picking one creates the watch with that
+    airline's `source`."""
+    emails = norm_emails(notify_emails)
+    options = search_options(
+        origin.strip().upper(), destination.strip().upper(),
+        depart_date, return_date, currency)
+
+    # decorate with airline display names / times / booking links
+    for o in options:
+        o["airline_names"] = airline_name(o["source"])
+        o["depart_time"], o["ret_time"] = leg_times(o.get("itinerary"))
+        o["book_links"] = book_links(
+            o["source"], o["origin"], o["destination"],
+            o["depart_date"], o["return_date"])
+
+    return templates.TemplateResponse(request, "watches_search.html", {
+        "options": options, "origin": origin.strip().upper(),
+        "destination": destination.strip().upper(),
+        "depart_date": depart_date, "return_date": return_date,
+        "target_price": target_price, "currency": currency,
+        "notify_emails": emails or "",
+    })
 
 
 @app.post("/watches")

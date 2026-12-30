@@ -28,18 +28,14 @@
 </table>
 
 <h2>Dodaj obserwację</h2>
-<form method="post" action="/watches">
+<form method="post" action="/watches/search">
     {{ airport_picker("origin", placeholder="Skąd, np. Warszawa") }}
     {{ airport_picker("destination", placeholder="Dokąd, np. Budapeszt") }}
-    <input name="depart_date" type="date"> wylot (puste = elastycznie)
+    <input name="depart_date" type="date" required> wylot
     <input name="return_date" type="date"> powrót (puste = w jedną stronę)
-    <input name="target_price" type="number" step="0.01" placeholder="cena docelowa">
+    <input name="target_price" type="number" step="0.01" placeholder="cena docelowa" required>
     <select name="currency"><option selected>PLN</option><option>EUR</option><option>CZK</option></select>
-    <select name="source">
-        <option value="ryanair" selected>Ryanair</option>
-        <option value="wizz">Wizz Air</option>
-    </select>
     <input name="notify_emails" type="text" size="24" placeholder="e-maile, np. jan@gmail.com">
-    <button type="submit">zapisz</button>
+    <button type="submit">szukaj lotów</button>
 </form>
 {% endblock %}

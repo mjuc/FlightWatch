@@ -323,6 +323,9 @@ def _google_month(origin, dest, month, currency="PLN", max_stops=0):
 _MONTH_FETCHERS = {"ryanair": _ryanair_month, "wizz": _wizz_month,
                    "google": _google_month}
 
+# every airline source the app knows about (month watches scan all of them)
+ALL_SOURCES = ("ryanair", "wizz", "google")
+
 
 def month_fares(source, origin, dest, month, currency="PLN", max_stops=0):
     """Whole-month cheapest-per-day fares for one route.
@@ -338,17 +341,33 @@ def month_fares(source, origin, dest, month, currency="PLN", max_stops=0):
     return fn(origin, dest, month)
 
 
+def day_fares(source, origin, dest, d, currency="PLN", max_stops=0):
+    """Cheapest fare for ONE specific date on one source.
+
+    Google is queried for just that date (a single HTTP request); the
+    Ryanair/Wizz adapters are whole-month endpoints, so the day is picked
+    from the month map.
+    """
+    if source == "google":
+        got = _google_pair(origin, dest, d, currency, max_stops=max_stops)
+        if got is None:
+            return None
+        price, itin = got
+        return (float(price), itin, currency)
+    return month_fares(source, origin, dest, d.isoformat()[:7], currency).get(d)
+
+
 def fetch_price(source, origin, dest, d, return_date=None, currency="PLN"):
     """One-way or round-trip total price for given date(s), in `currency`."""
     from currency import convert
 
-    out = month_fares(source, origin, dest, d.isoformat()[:7], currency).get(d)
+    out = day_fares(source, origin, dest, d, currency)
     if out is None:
         return None
     out_p = convert(out[0], out[2], currency)
     if not return_date:
         return out_p, out[1]
-    ret = month_fares(source, dest, origin, return_date.isoformat()[:7], currency).get(return_date)
+    ret = day_fares(source, dest, origin, return_date, currency)
     if ret is None:
         return None
     ret_p = convert(ret[0], ret[2], currency)
