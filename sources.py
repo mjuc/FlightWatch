@@ -81,7 +81,8 @@ def _wizz_month(origin, dest, month):
 # smoothed over. One HTTP request per date (round-trip = 2), unlike the
 # whole-month endpoints above — callers pace it (see GOOGLE_PAUSE_S).
 # Price is Google's market aggregate for that day; the airline label comes
-# from the cheapest itinerary Google returns (may be a hub connection).
+# from the cheapest direct itinerary Google returns (max_stops=0 — hub
+# connections are NOT included).
 
 _GOOGLE_CONSENT_COOKIE = "CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg"
 GOOGLE_PAUSE_S = 0.4
@@ -242,7 +243,8 @@ def _google_pair(origin, dest, day, currency="PLN"):
 
     q = create_query(
         flights=[FlightQuery(date=day.isoformat(),
-                             from_airport=origin, to_airport=dest)],
+                             from_airport=origin, to_airport=dest,
+                             max_stops=0)],
         trip="one-way",
         seat="economy",
         passengers=Passengers(adults=1),
@@ -270,7 +272,9 @@ def _google_pair(origin, dest, day, currency="PLN"):
         if isinstance(f, tuple):
             # tolerant-parser row: (price, airlines, segs[{from,dep}])
             price, airlines, segs = f
-            times = [f"{s['from']} {_fmt_hm(s['dep'])}" for s in segs[:2]]
+            if len(segs) > 1:        # defensive: direct flights only
+                continue
+            times = [f"{s['from']} {_fmt_hm(s['dep'])}" for s in segs]
             itin = " + ".join(times)
             itin = f"{'/'.join(airlines[:2])} {itin}".strip()
             if cheapest is None or price < cheapest[0]:
@@ -279,11 +283,13 @@ def _google_pair(origin, dest, day, currency="PLN"):
         price = getattr(f, "price", None)
         if price is None:
             continue
+        segs = getattr(f, "flights", []) or []
+        if len(segs) > 1:            # defensive: direct flights only
+            continue
         if cheapest is None or price < cheapest[0]:
             airlines = getattr(f, "airlines", []) or ["?"]
-            segs = getattr(f, "flights", []) or []
             times = [f"{s.from_airport.code} {_parse_hhmm(s.departure)}"
-                     for s in segs[:2]]
+                     for s in segs]
             itin = " + ".join(times) if times else ""
             itin = f"{'/'.join(airlines[:2])} {itin}".strip()
             cheapest = (price, itin)
