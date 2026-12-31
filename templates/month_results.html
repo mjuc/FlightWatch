@@ -4,7 +4,7 @@
 <p><a href="/month">← wróć</a> · Cel: {{ watch.target_price }} {{ watch.currency }}
 {% if watch.weekend_only %}· tylko weekend{% endif %}</p>
 {% if options %}
-<table>
+<table class="sortable">
     <tr><th>Linie</th><th>Wylot</th><th>Powrót</th><th>Cel</th><th>Razem</th><th>Lot</th></tr>
     {% for o in options %}
     <tr {% if o.total <= watch.target_price %}style="background:#e8f5e9"{% endif %}>

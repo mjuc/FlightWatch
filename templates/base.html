@@ -28,8 +28,15 @@
         .ap .ap-label { display: block; }
         .ap .ap-sub { font-size: .8rem; color: #666; }
         .ap.ap-invalid .ap-search { outline: 2px solid #c33; }
+
+        /* sortable tables */
+        th.sortable-head { cursor: pointer; user-select: none; white-space: nowrap; }
+        th.sortable-head:hover { background: #f3f3f7; }
+        th.sortable-asc::after { content: " \2191"; }
+        th.sortable-desc::after { content: " \2193"; }
     </style>
     <script src="/static/airports.js" defer></script>
+    <script src="/static/sortable.js" defer></script>
 </head>
 <body>
     <nav><a href="/">Start</a> <a href="/watches">Obserwacje</a> <a href="/planner">Planer podróży</a> <a href="/month">Miesiąc</a></nav>

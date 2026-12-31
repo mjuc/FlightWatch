@@ -2,7 +2,7 @@
 {% block content %}
 <h1>{{ watch.origin }} → {{ watch.destination }}</h1>
 <p><a href="/">← back</a></p>
-<table>
+<table class="sortable">
     <tbody>
     <tr><th>Zapisano</th><th>Wylot</th><th>Cena</th><th>Lot</th></tr>
     {% for p in prices %}
