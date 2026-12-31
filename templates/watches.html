@@ -29,7 +29,7 @@
 
 <h2>Dodaj obserwację</h2>
 <form method="post" action="/watches/search">
-    {{ airport_picker("origin", placeholder="Skąd, np. Warszawa") }}
+    {{ airport_picker("origin", multiple=true, placeholder="Lotniska wylotu, np. Gdańsk, Warszawa") }} →
     {{ airport_picker("destination", placeholder="Dokąd, np. Budapeszt") }}
     <input name="depart_date" type="date" required> wylot
     <input name="return_date" type="date"> powrót (puste = w jedną stronę)

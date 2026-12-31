@@ -107,14 +107,17 @@ def watches_search(
     currency: str = Form("PLN"),
     notify_emails: str = Form(""),
 ):
-    """Search every airline for the fixed dates, let the user pick a flight.
+    """Search every airline for the fixed dates from every selected origin
+    airport, let the user pick a flight.
 
     The user does not choose an airline up front — we query all sources and
     present the found options; picking one creates the watch with that
-    airline's `source`."""
+    airline's `source` (and that option's origin airport)."""
     emails = norm_emails(notify_emails)
+    origin_list = [o.strip().upper() for o in origin.replace(" ", ",").split(",")
+                   if o.strip()]
     options = search_options(
-        origin.strip().upper(), destination.strip().upper(),
+        origin_list, destination.strip().upper(),
         depart_date, return_date, currency)
 
     # decorate with airline display names / times / booking links
@@ -126,7 +129,7 @@ def watches_search(
             o["depart_date"], o["return_date"])
 
     return templates.TemplateResponse(request, "watches_search.html", {
-        "options": options, "origin": origin.strip().upper(),
+        "options": options, "origins": ",".join(origin_list),
         "destination": destination.strip().upper(),
         "depart_date": depart_date, "return_date": return_date,
         "target_price": target_price, "currency": currency,
