@@ -65,14 +65,43 @@ def first_time(text):
     return m.group(0) if m else None
 
 
+def leg_time_pairs(itinerary):
+    """[(departure, arrival), ...] for each leg of an itinerary string.
+
+    Legs are separated by '|'. Within a leg the first 'HH:MM' is the
+    departure and the last one (if there is more than one) is the arrival
+    at that leg's final destination — e.g. '06:10-09:20' for a direct
+    flight, 'GDN 06:00 + WAW 09:00-12:00' for a connection. Arrival is
+    None when the source does not provide it (Wizz timetable).
+    """
+    out = []
+    for leg in (itinerary or "").split("|"):
+        times = _TIME_RE.findall(leg)
+        dep = times[0] if times else None
+        arr = times[-1] if len(times) > 1 else None
+        out.append((dep, arr))
+    return out
+
+
 def leg_times(itinerary):
     """Departure times for the legs of an itinerary string ('A t1 | B t2').
 
     Returns (out_time, ret_time); either may be None.
     """
-    legs = [leg.strip() for leg in (itinerary or "").split("|")]
-    out = first_time(legs[0]) if legs else None
-    ret = first_time(legs[1]) if len(legs) > 1 else None
+    pairs = leg_time_pairs(itinerary)
+    out = pairs[0][0] if pairs else None
+    ret = pairs[1][0] if len(pairs) > 1 else None
+    return out, ret
+
+
+def leg_arrivals(itinerary):
+    """Arrival times for the legs of an itinerary string.
+
+    Returns (out_arrival, ret_arrival); either may be None.
+    """
+    pairs = leg_time_pairs(itinerary)
+    out = pairs[0][1] if pairs else None
+    ret = pairs[1][1] if len(pairs) > 1 else None
     return out, ret
 
 

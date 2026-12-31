@@ -11,7 +11,7 @@ from db import connect, init_db
 from monthnames import month_label, month_options, resolve_month
 from monthwatcher import scan_watch_by_id
 from planner import scan
-from links import airline_name, book_links, leg_times
+from links import airline_name, book_links, leg_arrivals, leg_times
 from fetcher import search_options
 
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}")
@@ -124,6 +124,7 @@ def watches_search(
     for o in options:
         o["airline_names"] = airline_name(o["source"])
         o["depart_time"], o["ret_time"] = leg_times(o.get("itinerary"))
+        o["arrive_time"], o["ret_arrive_time"] = leg_arrivals(o.get("itinerary"))
         o["book_links"] = book_links(
             o["source"], o["origin"], o["destination"],
             o["depart_date"], o["return_date"])
@@ -215,6 +216,7 @@ def planner_scan(
         src = o.get("source") or ""
         o["airline_names"] = airline_name(src)
         o["depart_time"], o["ret_time"] = leg_times(o.get("itinerary"))
+        o["arrive_time"], o["ret_arrive_time"] = leg_arrivals(o.get("itinerary"))
         o["book_links"] = book_links(
             src, o["origin"], o["destination"],
             date.fromisoformat(o["depart"]), date.fromisoformat(o["return"]))
@@ -324,9 +326,10 @@ def month_results(request: Request, watch_id: int):
         cols = [c.name for c in cur.description]
         options = [dict(zip(cols, r)) for r in cur.fetchall()]
 
-    # decorate with airline display name, booking URL and departure times
+    # decorate with airline display name, booking URL and departure/arrival times
     for o in options:
         o["depart_time"], o["ret_time"] = leg_times(o.get("itinerary"))
+        o["arrive_time"], o["ret_arrive_time"] = leg_arrivals(o.get("itinerary"))
         o["airline_names"] = airline_name(o["source"])
         o["book_links"] = book_links(
             o["source"], o["origin"], o["destination"],

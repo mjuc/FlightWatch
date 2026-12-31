@@ -9,8 +9,8 @@
     <th>Tam</th><th>Powrót</th><th>Razem</th><th>Linie</th><th>Cena docelowa</th></tr>
     {% for o in options %}
         <tr>
-        <td>{{ o.origin }}</td><td>{{ d(o.depart) }}{% if o.depart_time %} · {{ o.depart_time }}{% endif %}</td>
-        <td>{{ d(o['return']) }}{% if o.ret_time %} · {{ o.ret_time }}{% endif %}</td>
+        <td>{{ o.origin }}</td><td>{{ d(o.depart) }}{% if o.depart_time %} · {{ o.depart_time }}{% if o.arrive_time %}-{{ o.arrive_time }}{% endif %}{% endif %}</td>
+        <td>{{ d(o['return']) }}{% if o.ret_time %} · {{ o.ret_time }}{% if o.ret_arrive_time %}-{{ o.ret_arrive_time }}{% endif %}{% endif %}</td>
         <td>{{ o.out_price }}</td><td>{{ o.ret_price }}</td>
         <td><strong>{{ o.total }} PLN</strong></td>
         <td>

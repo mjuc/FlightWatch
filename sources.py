@@ -30,11 +30,14 @@ def _ryanair_month(origin, dest, month, currency="PLN"):
         # the cheap-per-day endpoint puts times in departureDate (ISO), not
         # in flight.time; keep a flightNumber when present
         dep_iso = fare.get("departureDate") or ""
+        arr_iso = fare.get("arrivalDate") or ""
         hh = dep_iso[11:16] if len(dep_iso) >= 16 else \
             (fl.get("time") or [""])[0]
+        hh_arr = arr_iso[11:16] if len(arr_iso) >= 16 else ""
+        times = f"{hh}-{hh_arr}" if hh and hh_arr else hh
         num = str(fl.get("flightNumber", "") or "").strip()
-        itin = (f"Ryanair {num} {hh}".rstrip() if num
-                else f"Ryanair {hh}".strip())
+        itin = (f"Ryanair {num} {times}".rstrip() if num
+                else f"Ryanair {times}".strip())
         out[d] = (fare["price"]["value"], itin, currency)
     return out
 
@@ -64,11 +67,17 @@ def _wizz_month(origin, dest, month):
         if day.price is None:          # day without a priced flight
             continue
         d = day.departure_date.date()
-        times = "-".join(x.departure.strftime("%H:%M")
-                        for x in day.departures[:2])
+        # Wizz's timetable carries departure times only (no arrival), and the
+        # cheapest fare of the day may belong to a specific departure. One
+        # time in the itinerary = departure, no arrival (see links.leg_time_pairs).
+        chosen = next((x for x in day.departures
+                       if getattr(x, "is_cheapest_of_the_day", False)),
+                      day.departures[0] if day.departures else None)
+        hh = chosen.departure.strftime("%H:%M") if chosen else ""
         # Wizz quotes in the departure station's currency, no server-side
         # override — the currency travels with the price so it can be converted.
-        out[d] = (float(day.price.amount), f"Wizz {times}", day.price.currency)
+        out[d] = (float(day.price.amount), f"Wizz {hh}".strip(),
+                  day.price.currency)
     return out
 
 
@@ -222,6 +231,7 @@ def _google_parse_tolerant(html):
                 segs.append({
                     "from": sf[3],
                     "dep": sf[8] or [],
+                    "arr": sf[10] or [],
                 })
             out.append((price, airlines, segs))
         except Exception:
@@ -271,12 +281,13 @@ def _google_pair(origin, dest, day, currency="PLN", max_stops=0):
     cheapest = None
     for f in res:
         if isinstance(f, tuple):
-            # tolerant-parser row: (price, airlines, segs[{from,dep}])
+            # tolerant-parser row: (price, airlines, segs[{from,dep,arr}])
             price, airlines, segs = f
             stops = len(segs) - 1
             if max_stops is not None and stops > max_stops:
                 continue
-            times = [f"{s['from']} {_fmt_hm(s['dep'])}" for s in segs]
+            times = [_seg_time(s["from"], s["dep"], s.get("arr"))
+                     for s in segs]
             itin = " + ".join(times)
             itin = f"{'/'.join(airlines[:2])} {itin}".strip()
             if cheapest is None or price < cheapest[0]:
@@ -291,12 +302,25 @@ def _google_pair(origin, dest, day, currency="PLN", max_stops=0):
             continue
         if cheapest is None or price < cheapest[0]:
             airlines = getattr(f, "airlines", []) or ["?"]
-            times = [f"{s.from_airport.code} {_parse_hhmm(s.departure)}"
-                    for s in segs]
+            times = [f"{s.from_airport.code} "
+                     f"{_seg_times_text(_parse_hhmm(s.departure), _parse_hhmm(s.arrival))}"
+                     for s in segs]
             itin = " + ".join(times) if times else ""
             itin = f"{'/'.join(airlines[:2])} {itin}".strip()
             cheapest = (price, itin)
     return cheapest
+
+
+def _seg_times_text(dep, arr):
+    """'06:10-09:20' (or just '06:10' when arrival is unknown)."""
+    if dep and arr:
+        return f"{dep}-{arr}"
+    return dep or ""
+
+
+def _seg_time(code, dep_pair, arr_pair):
+    """'GDN 06:10-09:20' for one segment of the tolerant parser."""
+    return f"{code} {_seg_times_text(_fmt_hm(dep_pair), _fmt_hm(arr_pair))}".strip()
 
 
 def _google_month(origin, dest, month, currency="PLN", max_stops=0):
