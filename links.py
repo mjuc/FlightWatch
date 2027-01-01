@@ -105,6 +105,25 @@ def leg_arrivals(itinerary):
     return out, ret
 
 
+def lot_column(itinerary, origin, destination, origin_return=None):
+    """'Lot' column text with airports added to every leg.
+
+    The stored itinerary only carries times/airline ("Wizz 16:30 |
+    Wizz 20:20"), which is ambiguous for month watches with several
+    origins/destinations. Prefix each leg with its route:
+        GDN→BCN 06:10-09:20 | BCN→GDN 12:10-15:20
+    The return leg goes back to `origin_return` (open-jaw) or `origin`.
+    """
+    legs = [leg.strip() for leg in (itinerary or "").split("|")]
+    out = []
+    if legs and legs[0]:
+        out.append(f"{origin}→{destination} {legs[0]}")
+    if len(legs) > 1 and legs[1]:
+        back = origin_return or origin
+        out.append(f"{destination}→{back} {legs[1]}")
+    return " | ".join(out)
+
+
 def airline_name(source):
     """'ryanair' / 'ryanair+wizz' -> display name(s).
 

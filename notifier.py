@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import psycopg
 
 from db import connect
-from links import book_links, leg_arrivals, leg_times
+from links import book_links, leg_arrivals, leg_times, lot_column
 
 # Re-notify if the price dropped further, or at most once per NOTIFY_COOLDOWN_H
 NOTIFY_COOLDOWN_H = 12
@@ -184,7 +184,7 @@ def main():
                 f"<td>{air}</td>"
                 f"<td>{dd}{' · ' + out_times if out_times else ''}</td>"
                 f"<td>{rd}</td>"
-                f"<td>{html.escape(r['outbound_flight'] or '')}</td>"
+                f"<td>{html.escape(lot_column(r['outbound_flight'], r['origin'], r['destination']))}</td>"
                 f"<td><strong>{r['price']} {r['currency']}</strong> "
                 f"(cel {r['target_price']})</td>"
                 f"</tr></table>")

@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from currency import convert
 from db import connect, init_db
 from sources import month_fares
-from links import book_links, leg_arrivals, leg_times
+from links import book_links, leg_arrivals, leg_times, lot_column
 from notifier import send_email
 
 SOURCES = ("ryanair", "wizz", "google")
@@ -230,7 +230,7 @@ def scan_one(conn, cur, w):
             f"<td>{air}</td>"
             f"<td>{out_cell}</td>"
             f"<td>{ret_cell}</td>"
-            f"<td>{html.escape(o.get('itinerary') or '')}</td>"
+            f"<td>{html.escape(lot_column(o.get('itinerary'), o['origin'], o['destination'], o.get('origin_return')))}</td>"
             f"<td>{o['total']} {cur_}</td>"
             f"</tr>")
 
