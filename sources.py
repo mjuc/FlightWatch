@@ -178,6 +178,22 @@ def _parse_hhmm(dtime):
 GOOGLE_PAUSE_S = 0.4            # between day requests (see monthwatcher too)
 GOOGLE_BOT_RETRY_S = (15, 40)   # backoff when Google serves "Verifying..."
 
+# Airlines that already have a direct adapter (faster, dedicated endpoints).
+# Google aggregates them too, so its rows for these carriers are dropped to
+# avoid duplicates in merged results. Matched by name or IATA code, case
+# insensitive.
+_COVERED_AIRLINES = ("ryanair", "wizz air", "wizzair", "wizz", "fr", "w6")
+
+
+def _is_covered_airline(airlines):
+    """True when the itinerary's marketing airline(s) include a carrier
+    whose dedicated adapter already covers this route."""
+    for a in (airlines or []):
+        name = str(a).strip().lower()
+        if name in _COVERED_AIRLINES:
+            return True
+    return False
+
 
 def _google_fetch_html(q):
     """Fetch the Google Flights result HTML, distinguishing the transient
@@ -283,6 +299,8 @@ def _google_pair(origin, dest, day, currency="PLN", max_stops=0):
         if isinstance(f, tuple):
             # tolerant-parser row: (price, airlines, segs[{from,dep,arr}])
             price, airlines, segs = f
+            if _is_covered_airline(airlines):
+                continue
             stops = len(segs) - 1
             if max_stops is not None and stops > max_stops:
                 continue
@@ -295,6 +313,8 @@ def _google_pair(origin, dest, day, currency="PLN", max_stops=0):
             continue
         price = getattr(f, "price", None)
         if price is None:
+            continue
+        if _is_covered_airline(getattr(f, "airlines", []) or []):
             continue
         segs = getattr(f, "flights", []) or []
         stops = len(segs) - 1
