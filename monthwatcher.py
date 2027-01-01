@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from currency import convert
 from db import connect, init_db
 from sources import month_fares
-from links import book_links, leg_times
+from links import book_links, leg_arrivals, leg_times
 from notifier import send_email
 
 SOURCES = ("ryanair", "wizz", "google")
@@ -199,6 +199,7 @@ def scan_one(conn, cur, w):
     rows = []
     for o in new[:25]:
         out_t, ret_t = leg_times(o.get("itinerary"))
+        out_arr, ret_arr = leg_arrivals(o.get("itinerary"))
         dd = o["depart"].strftime("%d-%m-%Y") if hasattr(o["depart"], "strftime") \
             else date.fromisoformat(o["depart"]).strftime("%d-%m-%Y")
         rd = None
@@ -213,16 +214,23 @@ def scan_one(conn, cur, w):
         air = " + ".join(
             f'<a href="{u}">{html.escape(n)}</a>' if u else html.escape(n)
             for n, u in links) or html.escape(o["source"])
+        out_times = out_t or ""
+        if out_t and out_arr:
+            out_times = f"{out_t}-{out_arr}"
+        ret_times = ret_t or ""
+        if ret_t and ret_arr:
+            ret_times = f"{ret_t}-{ret_arr}"
         out_cell = (f'{html.escape(o["origin"])} {dd}'
-                    + (f' · {out_t}' if out_t else ''))
+                    + (f' · {out_times}' if out_times else ''))
         ret_cell = ('—' if not rd else
                     f'{html.escape(o["origin_return"])} {rd}'
-                    + (f' · {ret_t}' if ret_t else ''))
+                    + (f' · {ret_times}' if ret_times else ''))
         rows.append(
             f"<tr>"
             f"<td>{air}</td>"
             f"<td>{out_cell}</td>"
             f"<td>{ret_cell}</td>"
+            f"<td>{html.escape(o.get('itinerary') or '')}</td>"
             f"<td>{o['total']} {cur_}</td>"
             f"</tr>")
 
@@ -230,7 +238,7 @@ def scan_one(conn, cur, w):
         f"<p>Znaleziono <strong>{len(new)}</strong> nowych ofert "
         f"poniżej progu ({w['target_price']} {cur_}):</p>"
         f"<table border='1' cellpadding='6' cellspacing='0'>"
-        f"<tr><th>Linie</th><th>Wylot</th><th>Powrót</th><th>Razem</th></tr>"
+        f"<tr><th>Linie</th><th>Wylot</th><th>Powrót</th><th>Lot</th><th>Razem</th></tr>"
         + "".join(rows) +
         f"</table>"
         + (f"<p style='color:#666;font-size:0.85em'>"

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import psycopg
 
 from db import connect
-from links import book_links, leg_times
+from links import book_links, leg_arrivals, leg_times
 
 # Re-notify if the price dropped further, or at most once per NOTIFY_COOLDOWN_H
 NOTIFY_COOLDOWN_H = 12
@@ -160,8 +160,11 @@ def main():
                 continue
             subject = (f"✈️ {r['origin']}→{r['destination']} "
                     f"{r['depart_date'] or ''}: {r['price']}{r['currency']}")
-            out_t = (leg_times(r["outbound_flight"])[0]
-                    if r["outbound_flight"] else "")
+            out_t, ret_t = leg_times(r["outbound_flight"])
+            out_a, ret_a = leg_arrivals(r["outbound_flight"])
+            out_times = out_t or ""
+            if out_t and out_a:
+                out_times = f"{out_t}-{out_a}"
             link = book_links(
                 r.get("source"), r["origin"], r["destination"],
                 r["depart_date"], r.get("return_date"))
@@ -176,11 +179,12 @@ def main():
                 f"{html.escape(r['destination'])}</p>"
                 f"<table border='1' cellpadding='6' cellspacing='0'>"
                 f"<tr><th>Linie</th><th>Wylot</th><th>Powrót</th>"
-                f"<th>Cena</th></tr>"
+                f"<th>Lot</th><th>Cena</th></tr>"
                 f"<tr>"
                 f"<td>{air}</td>"
-                f"<td>{dd}{' · ' + out_t if out_t else ''}</td>"
+                f"<td>{dd}{' · ' + out_times if out_times else ''}</td>"
                 f"<td>{rd}</td>"
+                f"<td>{html.escape(r['outbound_flight'] or '')}</td>"
                 f"<td><strong>{r['price']} {r['currency']}</strong> "
                 f"(cel {r['target_price']})</td>"
                 f"</tr></table>")

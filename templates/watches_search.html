@@ -20,8 +20,8 @@
         {% endfor %}
         {% if not o.book_links %}{{ o.airline_names or o.source }}{% endif %}
         </td>
-        <td>{{ o.origin }} {{ d(o.depart_date) }}{% if o.depart_time %} · {{ o.depart_time }}{% endif %}</td>
-        <td>{% if o.return_date %}{{ o.destination }} {{ d(o.return_date) }}{% if o.ret_time %} · {{ o.ret_time }}{% endif %}{% else %}—{% endif %}</td>
+        <td>{{ o.origin }} {{ d(o.depart_date) }}{% if o.depart_time %} · {{ o.depart_time }}{% if o.arrive_time %}-{{ o.arrive_time }}{% endif %}{% endif %}</td>
+        <td>{% if o.return_date %}{{ o.destination }} {{ d(o.return_date) }}{% if o.ret_time %} · {{ o.ret_time }}{% if o.ret_arrive_time %}-{{ o.ret_arrive_time }}{% endif %}{% endif %}{% else %}—{% endif %}</td>
         <td><strong>{{ o.price }} {{ o.currency }}</strong></td>
         <td>{{ o.itinerary }}</td>
         <td>
