@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS flightwatch.planner_scans (
     month CHAR(7) NOT NULL,          -- "YYYY-MM"
     duration_days INT NOT NULL,
     source TEXT NOT NULL,
+    max_stops INT NOT NULL DEFAULT 0,
+    adults INT NOT NULL DEFAULT 1,
     results JSONB NOT NULL,
     scanned_at TIMESTAMPTZ DEFAULT now()
 );
@@ -52,6 +54,7 @@ CREATE TABLE IF NOT EXISTS flightwatch.month_watches (
     duration_days INT NOT NULL DEFAULT 3,
     weekend_only BOOLEAN DEFAULT FALSE,
     max_stops INT NOT NULL DEFAULT 0,
+    adults INT NOT NULL DEFAULT 1,
     target_price DECIMAL(8,2) NOT NULL,
     currency CHAR(3) DEFAULT 'PLN',
     notify_emails TEXT,
@@ -129,6 +132,15 @@ ALTER TABLE flightwatch.month_watches
     ADD COLUMN IF NOT EXISTS max_stops INT NOT NULL DEFAULT 0;
 ALTER TABLE flightwatch.planner_scans
     ADD COLUMN IF NOT EXISTS max_stops INT NOT NULL DEFAULT 0;
+
+-- 2027-01: adults (group size, default 1). Every source prices the GROUP
+-- TOTAL for this count (see the passenger note in sources.py). Children/
+-- infants are deliberately unsupported — no Ryanair/Wizz endpoint prices
+-- them, so the app compares adult-group totals only.
+ALTER TABLE flightwatch.month_watches
+    ADD COLUMN IF NOT EXISTS adults INT NOT NULL DEFAULT 1;
+ALTER TABLE flightwatch.planner_scans
+    ADD COLUMN IF NOT EXISTS adults INT NOT NULL DEFAULT 1;
 """
 
 

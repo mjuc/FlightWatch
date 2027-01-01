@@ -4,6 +4,7 @@
 <p>
 {{ d(depart_date) }}{% if return_date %} → {{ d(return_date) }}{% else %} (w jedną stronę){% endif %}
 · cel: {{ target_price }} {{ currency }}
+· osób: {{ adults if adults is defined else 1 }}
 </p>
 <p><a href="/watches">← nowa obserwacja</a></p>
 
@@ -33,6 +34,7 @@
             <input type="hidden" name="source" value="{{ o.source }}">
             <input type="hidden" name="target_price" value="{{ target_price }}">
             <input type="hidden" name="currency" value="{{ o.currency }}">
+            <input type="hidden" name="adults" value="{{ adults if adults is defined else 1 }}">
             <input type="hidden" name="notify_emails" value="{{ notify_emails }}">
             <button type="submit">obserwuj</button>
         </form>

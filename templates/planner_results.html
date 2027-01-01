@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Wyniki: {{ origins }} → {{ destination }}, {{ month_label(month) }} ({{ duration }} dni){% if weekend_only %} · weekend{% endif %}{% if max_stops is defined and max_stops is not none %} · {{ 'bezpośrednie' if max_stops == 0 else 'max ' ~ max_stops ~ ' przesiadki' }}{% endif %}{% if target_price %} · ≤ {{ target_price }} PLN{% endif %}</h1>
+<h1>Wyniki: {{ origins }} → {{ destination }}, {{ month_label(month) }} ({{ duration }} dni){% if weekend_only %} · weekend{% endif %}{% if max_stops is defined and max_stops is not none %} · {{ 'bezpośrednie' if max_stops == 0 else 'max ' ~ max_stops ~ ' przesiadki' }}{% endif %}{% if target_price %} · ≤ {{ target_price }} PLN{% endif %}{% if adults is defined and adults > 1 %} · {{ adults }} osób{% endif %}</h1>
 <p><a href="/planner">← nowe wyszukiwanie</a> · Linie: wszystkie</p>
 {% if options %}
 <table class="sortable">
@@ -25,6 +25,7 @@
             <input type="hidden" name="depart_date" value="{{ o.depart }}">
             <input type="hidden" name="return_date" value="{{ o.return }}">
             <input type="hidden" name="source" value="{{ o.source }}">
+            <input type="hidden" name="adults" value="{{ adults if adults is defined else 1 }}">
             <input type="number" name="target_price" step="0.01" value="{{ o.total }}">
             <input type="text" name="notify_emails" size="18" placeholder="e-maile">
             <button type="submit">obserwuj</button>

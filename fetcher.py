@@ -11,25 +11,29 @@ FIXED_WINDOW = int(os.environ.get("FIXED_WINDOW_DAYS", 14))
 
 
 def search_options(origins, destination, depart_date, return_date=None,
-                currency="PLN"):
+                currency="PLN", adults=1):
     """Search EVERY airline source for the fixed dates, from EVERY origin
     airport -> list of options sorted by price. Used by the web form: user
     picks one option, then it becomes a watch with that option's origin and
     airline `source`.
 
-    `origins` may be a list of IATA codes or a comma separated string."""
+    `origins` may be a list of IATA codes or a comma separated string.
+    Prices are the GROUP TOTAL for `adults` adults (see sources.py for why
+    children/infants are not supported)."""
     if isinstance(origins, str):
         origins = [o.strip() for o in origins.split(",") if o.strip()]
     opts = []
     for origin in origins:
         for src in ALL_SOURCES:
             try:
-                out = day_fares(src, origin, destination, depart_date, currency)
+                out = day_fares(src, origin, destination, depart_date,
+                                currency, adults=adults)
                 if out is None:
                     continue
                 out_p = convert(out[0], out[2], currency)
                 if return_date:
-                    ret = day_fares(src, destination, origin, return_date, currency)
+                    ret = day_fares(src, destination, origin, return_date,
+                                    currency, adults=adults)
                     if ret is None:
                         continue
                     ret_p = convert(ret[0], ret[2], currency)
@@ -67,7 +71,7 @@ def main():
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             SELECT id, origin, destination, depart_date, return_date,
-                source, currency
+                source, currency, adults
             FROM flightwatch.watches WHERE active
         """)
         cols = [c.name for c in cur.description]
@@ -79,6 +83,7 @@ def main():
                         watch["source"], watch["origin"], watch["destination"],
                         d, return_date=watch["return_date"],
                         currency=watch["currency"] or "PLN",
+                        adults=watch.get("adults") or 1,
                     )
                 except Exception as exc:
                     print(f"[warn] watch {watch['id']} {d}: {exc}")

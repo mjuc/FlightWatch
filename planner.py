@@ -22,7 +22,7 @@ def next_month(month: str) -> str:
 
 
 def _scan_route(origins, destination, month, duration, sources,
-                max_stops=0, use_cache=True):
+                max_stops=0, adults=1, use_cache=True):
     """Scan one destination across every airline source: cheapest date
     pairs for every origin. Each option carries its `source` (the airline
     that produced it).
@@ -37,10 +37,11 @@ def _scan_route(origins, destination, month, duration, sources,
                 SELECT results FROM flightwatch.planner_scans
                 WHERE origins=%s AND destination=%s AND month=%s
                 AND duration_days=%s AND source=%s AND max_stops=%s
+                AND adults=%s
                 AND scanned_at > now() - make_interval(mins => %s)
                 ORDER BY scanned_at DESC LIMIT 1
             """, (key_origins, destination, month, duration, cache_source,
-                max_stops, CACHE_MINUTES))
+                max_stops, adults, CACHE_MINUTES))
             row = cur.fetchone()
             if row:
                 return row[0]
@@ -51,11 +52,13 @@ def _scan_route(origins, destination, month, duration, sources,
             for origin in origins:
                 try:
                     out_map = month_fares(source, origin, destination, month,
-                                        max_stops=max_stops)
+                                        max_stops=max_stops, adults=adults)
                     ret_map = month_fares(source, destination, origin,
-                                        ret_month, max_stops=max_stops)
+                                        ret_month, max_stops=max_stops,
+                                        adults=adults)
                     ret_map |= month_fares(source, destination, origin,
-                                        month, max_stops=max_stops)
+                                        month, max_stops=max_stops,
+                                        adults=adults)
                 except Exception as exc:      # Wizz: ValidationError InvalidMarket = route not served
                     print(f"[skip] {source} {origin}->{destination}: {exc}")
                     continue
@@ -86,15 +89,15 @@ def _scan_route(origins, destination, month, duration, sources,
         cur.execute("""
             INSERT INTO flightwatch.planner_scans
                 (origins, destination, month, duration_days, source,
-                max_stops, results)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                max_stops, adults, results)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
     """, (key_origins, destination, month, duration, cache_source,
-            max_stops, json.dumps(options)))
+            max_stops, adults, json.dumps(options)))
         return options
 
 
 def scan(origins, destinations, month, duration, sources=None,
-        weekend_only=False, target_price=None, max_stops=0,
+        weekend_only=False, target_price=None, max_stops=0, adults=1,
         use_cache=True):
     """Cheapest date pairs for origins x destinations, sorted by total.
 
@@ -107,6 +110,9 @@ def scan(origins, destinations, month, duration, sources=None,
       * target_price  – keep only options at or below the target
       * max_stops     – 0 = direct only (google source; the Ryanair/Wizz
         adapters only ever return direct day fares anyway)
+      * adults        – group size; every source returns the GROUP TOTAL
+        (Ryanair scales server-side, Wizz is multiplied locally, Google
+        natively). Children/infants are not supported — see sources.py.
     """
     if sources is None:
         sources = ALL_SOURCES
@@ -114,7 +120,7 @@ def scan(origins, destinations, month, duration, sources=None,
     for dest in destinations:
         options.extend(_scan_route(
             origins, dest, month, duration, sources, max_stops=max_stops,
-            use_cache=use_cache))
+            adults=adults, use_cache=use_cache))
 
     if weekend_only:
         options = [o for o in options

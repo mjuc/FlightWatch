@@ -5,8 +5,84 @@ from datetime import date, timedelta
 
 # ---------- ryanair ----------
 
-def _ryanair_month(origin, dest, month, currency="PLN"):
-    """Whole-month cheapest-per-day. One HTTP call. Returns {date: (price, itin)}."""
+# NOTE on passengers (verified live 2026-12/2027-01 against farfnd v4):
+#   * adultPaxCount is honoured ONLY by the list endpoint oneWayFares?...
+#     (returns the day's cheapest fare as a TOTAL for N adults). The
+#     whole-month cheapestPerDay endpoint ignores every pax parameter, so
+#     for adults > 1 we fan out one request per day of the month (a day
+#     takes ~0.2 s; a 31-day month at 6 workers measured 6.8 s, no 429s).
+#   * childPaxCount / infantPaxCount / teenPaxCount are ACCEPTED by the
+#     endpoint but IGNORED — the returned price is identical to
+#     adults-only (checked: adultPaxCount=2 with/without childPaxCount=1).
+#     Ryanair's booking availability API (which does price children) is
+#     gated from non-browser hosts ("409 Availability declined"), so
+#     child/infant fares are simply not obtainable here. Only Google
+#     quotes children/infants (and then only approximately), which would
+#     make a mixed-source result set inconsistent — that is why the app
+#     takes adults only.
+
+def _ryanair_day(origin, dest, d, currency="PLN", adults=1):
+    """One day's cheapest Ryanair fare via farfnd list endpoint.
+
+    Honours adultPaxCount (the returned price is the total for N adults).
+    Returns (price, itinerary, currency) or None.
+    """
+    url = (
+        f"https://services-api.ryanair.com/farfnd/v4/oneWayFares?"
+        f"departureAirportIataCode={origin}&arrivalAirportIataCode={dest}"
+        f"&outboundDepartureDateFrom={d}&outboundDepartureDateTo={d}"
+        f"&currency={currency}&adultPaxCount={adults}"
+    )
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.load(resp)
+    fares = data.get("fares") or []
+    if not fares:
+        return None
+    o = fares[0].get("outbound") or {}
+    price = (o.get("price") or {}).get("value")
+    if price is None:
+        return None
+    dep_iso = o.get("departureDate") or ""
+    arr_iso = o.get("arrivalDate") or ""
+    hh = dep_iso[11:16] if len(dep_iso) >= 16 else ""
+    hh_arr = arr_iso[11:16] if len(arr_iso) >= 16 else ""
+    times = f"{hh}-{hh_arr}" if hh and hh_arr else hh
+    num = str(o.get("flightNumber") or "").strip()
+    itin = (f"Ryanair {num} {times}".rstrip() if num
+            else f"Ryanair {times}".strip())
+    return (float(price), itin, currency)
+
+
+def _ryanair_month(origin, dest, month, currency="PLN", adults=1):
+    """Whole-month cheapest-per-day. One HTTP call (adults == 1).
+
+    With adults > 1 the per-day list endpoint is queried concurrently
+    (cheapestPerDay ignores the pax count) — the returned prices are
+    group totals for `adults` passengers.
+    """
+    if adults > 1:
+        import calendar
+        from concurrent.futures import ThreadPoolExecutor
+
+        y, m = map(int, month.split("-"))
+        ndays = calendar.monthrange(y, m)[1]
+        days = [date(y, m, i) for i in range(1, ndays + 1)]
+
+        def fetch(d):
+            try:
+                return d, _ryanair_day(origin, dest, d, currency, adults)
+            except Exception as exc:
+                print(f"[skip] ryanair per-day {origin}->{dest} {d}: {exc}")
+                return d, None
+
+        out = {}
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for d, got in ex.map(fetch, days):
+                if got is not None:
+                    out[d] = got
+        return out
+
     out = {}
     url = (
         f"https://services-api.ryanair.com/farfnd/v4/oneWayFares/"
@@ -44,8 +120,16 @@ def _ryanair_month(origin, dest, month, currency="PLN"):
 
 # ---------- wizz ----------
 
-def _wizz_month(origin, dest, month):
-    """Whole-month Wizz timetable via flywizz SDK (timetableV2)."""
+def _wizz_month(origin, dest, month, adults=1):
+    """Whole-month Wizz timetable via flywizz SDK (timetableV2).
+
+    Wizz accepts adultCount/childCount/infantCount in the request body but
+    the timetable endpoint always returns the PER-PERSON fare (verified
+    live: 1 vs 2 adults both quote 119.0 PLN). So we ask for the counts
+    (cheap, harmless) and multiply by `adults` locally to get the group
+    total. Children/infants are not priced on this endpoint at all —
+    see the passenger note in the ryanair section.
+    """
     from calendar import monthrange
     from datetime import datetime
 
@@ -61,6 +145,7 @@ def _wizz_month(origin, dest, month):
         destination=dest,
         date_from=first,
         date_to=last,
+        adults=adults,
     ))
     out = {}
     for day in days:
@@ -76,7 +161,7 @@ def _wizz_month(origin, dest, month):
         hh = chosen.departure.strftime("%H:%M") if chosen else ""
         # Wizz quotes in the departure station's currency, no server-side
         # override — the currency travels with the price so it can be converted.
-        out[d] = (float(day.price.amount), f"Wizz {hh}".strip(),
+        out[d] = (float(day.price.amount) * adults, f"Wizz {hh}".strip(),
                   day.price.currency)
     return out
 
@@ -255,13 +340,21 @@ def _google_parse_tolerant(html):
     return out
 
 
-def _google_pair(origin, dest, day, currency="PLN", max_stops=0):
+def _google_pair(origin, dest, day, currency="PLN", max_stops=0, adults=1):
     """One fast-flights one-way query for a single date.
     Returns (cheapest price, itinerary string) or None.
 
     `max_stops`: maximum number of intermediate stops (0 = direct only,
     None = any). Handles Google's transient bot-check ('Verifying...' shell)
-    with a bounded backoff — the same class of throttling Wizz's 503 was."""
+    with a bounded backoff — the same class of throttling Wizz's 503 was.
+
+    `adults`: Google prices the GROUP total for the passenger mix — it is
+    the only source here that does. Children/infants exist in the query
+    model (Passengers(children=…, infants_in_seat=…, infants_on_lap=…)) but
+    are intentionally NOT exposed by the app: no Ryanair/Wizz endpoint
+    prices them (see the passenger note above the Ryanair section), so a
+    mixed-source result set would compare incomparable totals.
+    """
     import time
 
     from fast_flights import FlightQuery, Passengers, create_query
@@ -274,7 +367,7 @@ def _google_pair(origin, dest, day, currency="PLN", max_stops=0):
                             max_stops=max_stops)],
         trip="one-way",
         seat="economy",
-        passengers=Passengers(adults=1),
+        passengers=Passengers(adults=adults),
         currency=currency,
         language="en-US",
     )
@@ -343,7 +436,7 @@ def _seg_time(code, dep_pair, arr_pair):
     return f"{code} {_seg_times_text(_fmt_hm(dep_pair), _fmt_hm(arr_pair))}".strip()
 
 
-def _google_month(origin, dest, month, currency="PLN", max_stops=0):
+def _google_month(origin, dest, month, currency="PLN", max_stops=0, adults=1):
     """day-by-day Google Flights scan -> {date: (price, itin, currency)}."""
     import calendar
     import time
@@ -353,7 +446,8 @@ def _google_month(origin, dest, month, currency="PLN", max_stops=0):
     out = {}
     for day in range(1, ndays + 1):
         d = date(y, m, day)
-        got = _google_pair(origin, dest, d, currency, max_stops=max_stops)
+        got = _google_pair(origin, dest, d, currency, max_stops=max_stops,
+                           adults=adults)
         if got is None:
             continue
         price, itin = got
@@ -371,47 +465,71 @@ _MONTH_FETCHERS = {"ryanair": _ryanair_month, "wizz": _wizz_month,
 ALL_SOURCES = ("ryanair", "wizz", "google")
 
 
-def month_fares(source, origin, dest, month, currency="PLN", max_stops=0):
+def month_fares(source, origin, dest, month, currency="PLN", max_stops=0,
+                adults=1):
     """Whole-month cheapest-per-day fares for one route.
 
     `max_stops` applies to the google source only (Ryanair/Wizz adapters
     return direct flights only anyway — the whole-month endpoints are
-    built around non-stop day fares)."""
+    built around non-stop day fares).
+
+    `adults`: group size. Ryanair total comes from adultPaxCount (per-day
+    fan-out when >1), Wizz is multiplied locally, Google is quoted as a
+    group total. Children/infants are NOT supported anywhere end to end —
+    see the passenger note above the ryanair section.
+    """
     fn = _MONTH_FETCHERS[source]
     if source == "ryanair":
-        return fn(origin, dest, month, currency)
+        return fn(origin, dest, month, currency, adults=adults)
     if source == "google":
-        return fn(origin, dest, month, currency, max_stops=max_stops)
-    return fn(origin, dest, month)
+        return fn(origin, dest, month, currency, max_stops=max_stops,
+                  adults=adults)
+    return fn(origin, dest, month, adults=adults)
 
 
-def day_fares(source, origin, dest, d, currency="PLN", max_stops=0):
+def day_fares(source, origin, dest, d, currency="PLN", max_stops=0, adults=1):
     """Cheapest fare for ONE specific date on one source.
 
     Google is queried for just that date (a single HTTP request); the
     Ryanair/Wizz adapters are whole-month endpoints, so the day is picked
-    from the month map.
+    from the month map — except Ryanair with adults > 1, which uses the
+    single-day endpoint directly (the month path would fan out to 31
+    requests for one day).
     """
     if source == "google":
-        got = _google_pair(origin, dest, d, currency, max_stops=max_stops)
+        got = _google_pair(origin, dest, d, currency, max_stops=max_stops,
+                           adults=adults)
         if got is None:
             return None
         price, itin = got
         return (float(price), itin, currency)
-    return month_fares(source, origin, dest, d.isoformat()[:7], currency).get(d)
+    if source == "ryanair" and adults > 1:
+        try:
+            got = _ryanair_day(origin, dest, d, currency, adults)
+        except Exception:
+            return None
+        return got
+    return month_fares(source, origin, dest, d.isoformat()[:7], currency,
+                       max_stops=max_stops, adults=adults).get(d)
 
 
-def fetch_price(source, origin, dest, d, return_date=None, currency="PLN"):
-    """One-way or round-trip total price for given date(s), in `currency`."""
+def fetch_price(source, origin, dest, d, return_date=None, currency="PLN",
+                adults=1):
+    """One-way or round-trip total price for given date(s), in `currency`.
+
+    The price is the GROUP TOTAL for `adults` adults on every source
+    (Ryanair scales server-side, Wizz is multiplied in _wizz_month,
+    Google prices the group natively)."""
     from currency import convert
 
-    out = day_fares(source, origin, dest, d, currency)
+    out = day_fares(source, origin, dest, d, currency, adults=adults)
     if out is None:
         return None
     out_p = convert(out[0], out[2], currency)
     if not return_date:
         return out_p, out[1]
-    ret = day_fares(source, dest, origin, return_date, currency)
+    ret = day_fares(source, dest, origin, return_date, currency,
+                    adults=adults)
     if ret is None:
         return None
     ret_p = convert(ret[0], ret[2], currency)

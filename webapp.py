@@ -105,6 +105,7 @@ def watches_search(
     return_date: date | None = Form(None),
     target_price: float = Form(...),
     currency: str = Form("PLN"),
+    adults: int = Form(1),
     notify_emails: str = Form(""),
 ):
     """Search every airline for the fixed dates from every selected origin
@@ -114,11 +115,12 @@ def watches_search(
     present the found options; picking one creates the watch with that
     airline's `source` (and that option's origin airport)."""
     emails = norm_emails(notify_emails)
+    adults = min(max(1, adults), 9)     # sane clamp: 1..9 passengers
     origin_list = [o.strip().upper() for o in origin.replace(" ", ",").split(",")
                    if o.strip()]
     options = search_options(
         origin_list, destination.strip().upper(),
-        depart_date, return_date, currency)
+        depart_date, return_date, currency, adults=adults)
 
     # decorate with airline display names / times / booking links
     for o in options:
@@ -134,7 +136,7 @@ def watches_search(
         "destination": destination.strip().upper(),
         "depart_date": depart_date, "return_date": return_date,
         "target_price": target_price, "currency": currency,
-        "notify_emails": emails or "",
+        "adults": adults, "notify_emails": emails or "",
     })
 
 
@@ -147,18 +149,20 @@ def add_watch(
     target_price: float | None = Form(None),
     currency: str = Form("PLN"),
     source: str = Form("ryanair"),
+    adults: int = Form(1),
     notify_emails: str = Form(""),
 ):
     emails = norm_emails(notify_emails)
+    adults = min(max(1, adults), 9)     # sane clamp: 1..9 passengers
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             INSERT INTO flightwatch.watches
                 (origin, destination, depart_date, return_date,
-                target_price, currency, source, notify_emails)
+                target_price, currency, source, adults, notify_emails)
             VALUES (%s, %s, NULLIF(%s, NULL::date), NULLIF(%s, NULL::date),
-                    %s, %s, %s, %s)
+                    %s, %s, %s, %s, %s)
         """, (origin.upper(), destination.upper(), depart_date, return_date,
-            target_price, currency, source, emails))
+            target_price, currency, source, adults, emails))
     return RedirectResponse("/watches", status_code=303)
 
 
@@ -203,13 +207,15 @@ def planner_scan(
     weekend_only: bool = Form(False),
     target_price: float | None = Form(None),
     max_stops: int = Form(0),
+    adults: int = Form(1),
 ):
     origin_list = [o.strip().upper() for o in origins.replace(" ", ",").split(",") if o.strip()]
     dest_list = [d.strip().upper() for d in destination.replace(" ", ",").split(",") if d.strip()]
     month = safe_month(month)
+    adults = min(max(1, adults), 9)     # sane clamp: 1..9 passengers
     options = scan(origin_list, dest_list, month, duration,
                 weekend_only=weekend_only, target_price=target_price,
-                max_stops=max(0, max_stops))
+                max_stops=max(0, max_stops), adults=adults)
 
     # decorate each option with the airline that produced it
     for o in options:
@@ -225,6 +231,7 @@ def planner_scan(
         "origins": ",".join(origin_list), "destination": ",".join(dest_list),
         "weekend_only": weekend_only,
         "target_price": target_price, "max_stops": max(0, max_stops),
+        "adults": adults,
     })
 
 
@@ -236,16 +243,19 @@ def planner_watch(
     return_date: date = Form(...),
     target_price: float = Form(...),
     source: str = Form("ryanair"),
+    adults: int = Form(1),
     notify_emails: str = Form(""),
 ):
     emails = norm_emails(notify_emails)
+    adults = min(max(1, adults), 9)     # sane clamp: 1..9 passengers
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             INSERT INTO flightwatch.watches
                 (origin, destination, depart_date, return_date,
-                target_price, currency, source, notify_emails)
-            VALUES (%s, %s, %s, %s, %s, 'PLN', %s, %s)
-        """, (origin, destination, depart_date, return_date, target_price, source, emails))
+                target_price, currency, source, adults, notify_emails)
+            VALUES (%s, %s, %s, %s, %s, 'PLN', %s, %s, %s)
+        """, (origin, destination, depart_date, return_date, target_price,
+            source, adults, emails))
     return RedirectResponse("/watches", status_code=303)
 
 # ---------------- month watch (new) ----------------
@@ -276,21 +286,24 @@ def month_add(
     target_price: float = Form(...),
     weekend_only: bool = Form(False),
     max_stops: int = Form(0),
+    adults: int = Form(1),
     currency: str = Form("PLN"),
     notify_emails: str = Form(""),
 ):
     norm = lambda s: ",".join(x.strip().upper() for x in s.split(",") if x.strip())
     month = safe_month(month)
     emails = norm_emails(notify_emails)
+    adults = min(max(1, adults), 9)     # sane clamp: 1..9 passengers
     with connect() as conn, conn.cursor() as cur:
         cur.execute("""
             INSERT INTO flightwatch.month_watches
                 (origins, destinations, month, duration_days, weekend_only,
-                max_stops, target_price, currency, notify_emails)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                max_stops, adults, target_price, currency, notify_emails)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
         """, (norm(origins), norm(destinations), month, duration_days,
-            weekend_only, max(0, max_stops), target_price, currency, emails))
+            weekend_only, max(0, max_stops), adults, target_price, currency,
+            emails))
         watch_id = cur.fetchone()[0]
     # scan the brand-new watch right away, in the background so the redirect
     # isn't blocked by the (slow) Wizz/Ryanair scan

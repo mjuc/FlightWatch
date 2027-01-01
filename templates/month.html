@@ -4,7 +4,7 @@
 <h1>Obserwacje miesięczne</h1>
 <table class="sortable">
     <tbody>
-    <tr><th>Trasy</th><th>Miesiąc</th><th>Dni</th><th>Weekend</th><th>Przesiadki</th>
+    <tr><th>Trasy</th><th>Miesiąc</th><th>Dni</th><th>Weekend</th><th>Przesiadki</th><th>Osób</th>
     <th>Cel</th><th>Ofert</th><th>Min</th><th>Powiadomienia</th><th></th></tr>
     {% for w in watches %}
     <tr>
@@ -12,6 +12,7 @@
         <td>{{ w.month }}</td><td>{{ w.duration_days }}</td>
         <td>{{ 'tak' if w.weekend_only else '—' }}</td>
         <td>{{ 'bezpośrednie' if (w.max_stops or 0) == 0 else 'max ' ~ w.max_stops }}</td>
+        <td>{{ w.adults or 1 }}</td>
         <td>{{ w.target_price }} {{ w.currency }}</td>
         <td>{{ w.option_count }}</td><td>{{ w.min_total or '—' }}</td>
         <td>{{ w.notify_emails or '—' }}</td>
@@ -36,6 +37,7 @@
         <option value="2">max 2</option>
         <option value="3">max 3</option>
     </select></label>
+    <label>osób: <input type="number" name="adults" value="1" min="1" max="9" style="width:3rem"></label>
     <input name="notify_emails" type="text" size="24" placeholder="e-maile, np. jan@gmail.com">
     <button type="submit">zapisz</button>
 </form>
